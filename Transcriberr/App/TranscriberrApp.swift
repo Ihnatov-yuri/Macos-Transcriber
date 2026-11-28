@@ -12,6 +12,10 @@ struct TranscriberrApp: App {
         NSWindow.allowsAutomaticWindowTabbing = false
         FontLoader.registerBundledFonts()
         AppLog.bootBanner()
+        // Freezes met in real use go to the log, for the field report.
+        if !AppContainer.isTestHost, ProcessInfo.processInfo.environment["TRANSCRIBERR_SELFTEST"] == nil {
+            HangWatch.shared.start()
+        }
         AppLog.info("app", "log file: \(AppLog.logFileURL.path)")
         WhisperModel.migrateSettings()
         // Transcript backups are written off the caller's thread; make

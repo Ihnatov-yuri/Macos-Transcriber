@@ -58,6 +58,28 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         }
     }
 
+    /// Runs `work` away from the main actor. Merge and split copy, fade and
+    /// write whole recordings (about 115 MB an hour per track): done on the
+    /// main actor that froze the window for seconds while the sheet said
+    /// "Splitting…".
+    @concurrent
+    private func offMain<T: Sendable>(_ work: @Sendable () throws -> T) async rethrows -> T {
+        try work()
+    }
+
+    /// For the tests: told, at each whole-file write, whether it runs on the
+    /// main thread. Nil in the app.
+    nonisolated(unsafe) static var audioWriteProbe: (@Sendable (Bool) -> Void)?
+
+    private static func monoFormat() throws -> AVAudioFormat {
+        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: AudioDecoder.sampleRate,
+                                      channels: 1, interleaved: false) else {
+            throw NSError(domain: "Audio", code: -1,
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio format setup failed.")])
+        }
+        return fmt
+    }
+
     private func sidecarPath(_ path: String, _ ext: String) -> URL {
         URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension(ext)
     }
@@ -81,6 +103,7 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
     /// immediately after write(), with the writer still in scope, reports
     /// length 0 until the writer is released.
     private func writeWav(_ parts: [ArraySlice<Float>], to target: URL, format fmt: AVAudioFormat) throws {
+        Self.audioWriteProbe?(Thread.isMainThread)
         let f = try AVAudioFile(forWriting: target, settings: fmt.settings,
                                 commonFormat: .pcmFormatFloat32, interleaved: false)
         for part in parts where !part.isEmpty {
@@ -217,14 +240,9 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         }
         let segsA = values(a), segsB = values(b)
         let titleA = a.title, titleB = b.title
+        let createdB = b.createdAtMillis
         let offsetSeconds = Double(sa.count) / AudioDecoder.sampleRate
 
-        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                      sampleRate: AudioDecoder.sampleRate,
-                                      channels: 1, interleaved: false) else {
-            throw NSError(domain: "Merge", code: -1,
-                          userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio format setup failed.")])
-        }
         let dir = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Transcriberr/Recordings", isDirectory: true)
@@ -235,12 +253,12 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         // meet at full amplitude on both sides otherwise.
         let mainFade = fadeFrameCount(sa.count, sb.count)
         do {
-            try writeWav([
+            try await offMain { try self.writeWav([
                 sa[..<(sa.count - mainFade)],
                 fadeEdge(sa[(sa.count - mainFade)...], fadingIn: false)[...],
                 fadeEdge(sb[..<mainFade], fadingIn: true)[...],
                 sb[mainFade...],
-            ], to: url, format: fmt)
+            ], to: url, format: try Self.monoFormat()) }
         } catch {
             rollbackMerge(nil, at: url)
             throw error
@@ -259,15 +277,17 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
                   let ub = AudioCompressor.sidecarURL(for: URL(fileURLWithPath: pathB), kind: kind)
             else { continue }
             do {
-                let ta = aligned(try await decoder.decodeAll(file: ua), to: sa.count)
-                let tb = aligned(try await decoder.decodeAll(file: ub), to: sb.count)
+                let rawA = try await decoder.decodeAll(file: ua)
+                let ta = await offMain { self.aligned(rawA, to: sa.count) }
+                let rawB = try await decoder.decodeAll(file: ub)
+                let tb = await offMain { self.aligned(rawB, to: sb.count) }
                 let trackFade = fadeFrameCount(ta.count, tb.count)
-                try writeWav([
+                try await offMain { try self.writeWav([
                     ta[..<(ta.count - trackFade)],
                     fadeEdge(ta[(ta.count - trackFade)...], fadingIn: false)[...],
                     fadeEdge(tb[..<trackFade], fadingIn: true)[...],
                     tb[trackFade...],
-                ], to: url.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: fmt)
+                ], to: url.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: try Self.monoFormat()) }
             } catch {
                 // A bad sidecar must not fail the whole merge — the mix is
                 // the recording; tracks are an optimization.
@@ -302,7 +322,7 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             title: "\(titleA) + \(titleB)",
             audioPath: url.path,
             // The meeting's date, as for split parts: when the later source ended.
-            createdAtMillis: b.createdAtMillis,
+            createdAtMillis: createdB,
             durationSeconds: Double(sa.count + sb.count) / AudioDecoder.sampleRate
         )
         // Stay where the sources live: merging inside a folder must not eject
@@ -463,6 +483,9 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         // "isRunning" gate off while the job itself kept streaming — gets
         // caught instead of silently splitting a half-overwritten transcript.
         let sourceSegmentCount = recording.segments.count
+        // Read now: the writes below leave the main actor for seconds, and
+        // the recording can be deleted meanwhile.
+        let sourceAudioPath = recording.audioPath
         let decoder = AudioDecoder()
         let samples = try await decoder.decodeAll(file: URL(fileURLWithPath: recording.audioPath))
         guard recording.modelContext != nil, !recording.isDeleted else {
@@ -479,12 +502,6 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         let cutSample = min(samples.count, Int(atSeconds * AudioDecoder.sampleRate))
         let cutSeconds = Double(cutSample) / AudioDecoder.sampleRate
 
-        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                      sampleRate: AudioDecoder.sampleRate,
-                                      channels: 1, interleaved: false) else {
-            throw NSError(domain: "Split", code: -1,
-                          userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio format setup failed.")])
-        }
         let dir = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Transcriberr/Recordings", isDirectory: true)
@@ -505,21 +522,20 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         // halves meet the cut at whatever amplitude the source happened to
         // be at, not silence.
         let mainFade = fadeFrameCount(cutSample, samples.count - cutSample)
-        try writeWav([
+        try await offMain { try self.writeWav([
             samples[..<(cutSample - mainFade)],
             fadeEdge(samples[(cutSample - mainFade)..<cutSample], fadingIn: false)[...],
-        ], to: urlA, format: fmt)
-        try writeWav([
+        ], to: urlA, format: try Self.monoFormat()) }
+        try await offMain { try self.writeWav([
             fadeEdge(samples[cutSample..<(cutSample + mainFade)], fadingIn: true)[...],
             samples[(cutSample + mainFade)...],
-        ], to: urlB, format: fmt)
+        ], to: urlB, format: try Self.monoFormat()) }
 
         // mic/sys sidecars and me.json, written BEFORE either Recording row
         // exists — same reasoning as merge(): a DB row must never point at
         // not-yet-finished on-disk state. The two sidecar kinds are fully
         // independent files, so decode them concurrently (same shape as the
         // AAC-compress step further down).
-        let sourceAudioPath = recording.audioPath
         let sidecarSamples: [String: [Float]] = await withTaskGroup(of: (String, [Float]?).self) { group in
             for kind in AudioCompressor.sidecarKinds {
                 group.addTask {
@@ -536,17 +552,17 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         }
         for kind in AudioCompressor.sidecarKinds {
             guard let raw = sidecarSamples[kind] else { continue }
-            let full = aligned(raw, to: samples.count)
+            let full = await offMain { self.aligned(raw, to: samples.count) }
             do {
                 let trackFade = fadeFrameCount(cutSample, full.count - cutSample)
-                try writeWav([
+                try await offMain { try self.writeWav([
                     full[..<(cutSample - trackFade)],
                     fadeEdge(full[(cutSample - trackFade)..<cutSample], fadingIn: false)[...],
-                ], to: urlA.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: fmt)
-                try writeWav([
+                ], to: urlA.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: try Self.monoFormat()) }
+                try await offMain { try self.writeWav([
                     fadeEdge(full[cutSample..<(cutSample + trackFade)], fadingIn: true)[...],
                     full[(cutSample + trackFade)...],
-                ], to: urlB.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: fmt)
+                ], to: urlB.deletingPathExtension().appendingPathExtension("\(kind).wav"), format: try Self.monoFormat()) }
             } catch {
                 // A bad sidecar must not fail the whole split — the mix is
                 // the recording; tracks are an optimization.

@@ -456,7 +456,11 @@ nonisolated enum MeetingAsk {
 
     // MARK: - The whole question
 
-    /// `lines` are read by the caller, off the main thread.
+    /// `lines` are read by the caller, off the main thread. So is this:
+    /// cutting every transcript into passages and ranking them is a few
+    /// megabytes of text work per question, and held the window while the
+    /// pane said it was thinking.
+    @concurrent
     static func ask(_ question: String, lines: [Line], me: String, today: Date = Date(),
                     model: any MeetingAskModel) async throws -> Answer {
         let planned = try await model.answer(system: planSystem(today: today), user: question, maxTokens: 700)

@@ -341,16 +341,18 @@ struct DetailView: View {
         panel.prompt = String(localized: "Export Here")
         panel.message = String(localized: "Choose where to put the folder for \u{201C}\(recording.title)\u{201D}.")
         guard panel.runModal() == .OK, let parent = panel.url else { return }
-        do {
-            let folder = try RecordingFolderExporter.export(
-                recording, presets: container.presetStore, to: parent, includeAudio: includeAudio)
-            NSWorkspace.shared.activateFileViewerSelecting([folder])
-        } catch {
-            AppLog.error("detail", "folder export failed: \(error.localizedDescription)")
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Could not export the recording")
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+        Task { @MainActor in
+            do {
+                let folder = try await RecordingFolderExporter.exportInBackground(
+                    recording, presets: container.presetStore, to: parent, includeAudio: includeAudio)
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            } catch {
+                AppLog.error("detail", "folder export failed: \(error.localizedDescription)")
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Could not export the recording")
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
         }
     }
 

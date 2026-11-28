@@ -6,6 +6,14 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.10.2
+
+- Splitting or merging a long recording no longer freezes the window while the audio is written.
+- Export to a folder, with audio, copies and checks the files in the background.
+- Asking your meetings a question no longer holds the window while it searches the transcripts.
+- Opening a recording, and the end of every transcription, are quicker: the saved voices are read once, not again each time.
+- When the window stops responding for half a second or more, Transcriberr now writes down for how long and what it was doing, in its log on this Mac. That is how the remaining freezes get found and fixed.
+
 ## 5.10.1
 
 Fixes from a review of the whole app.

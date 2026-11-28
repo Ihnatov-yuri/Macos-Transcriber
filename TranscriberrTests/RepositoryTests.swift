@@ -388,6 +388,27 @@ final class RepositoryTests: XCTestCase {
 
     // MARK: - Split recording (inverse of merge, "cut in two" action)
 
+    /// Split and merge wrote whole recordings on the main thread: a frozen
+    /// window for seconds on a long meeting.
+    func testSplitAndMergeWriteTheirAudioOffTheMainThread() async throws {
+        let seen = WriteLog()
+        RecordingRepository.audioWriteProbe = { seen.add($0) }
+        defer { RecordingRepository.audioWriteProbe = nil }
+        let a = try makeRecording(title: "A", seconds: 4, segs: [(0, 1, "a", "ME", "Yuri"), (3, 4, "d", "ME", "Yuri")])
+        let b = try makeRecording(title: "B", seconds: 4, segs: [(0, 1, "b", "ME", "Yuri")])
+        let (first, second) = try await repo.split(a, atSeconds: 2.0)
+        let merged = try await repo.merge(first, b)
+        tempFiles += tempFilesForSplitHalf(first) + tempFilesForSplitHalf(second) + tempFilesForSplitHalf(merged)
+        XCTAssertGreaterThanOrEqual(seen.all.count, 3, "two halves and the merged file")
+        XCTAssertFalse(seen.all.contains(true), "an audio file was written on the main thread")
+    }
+
+    private final class WriteLog: @unchecked Sendable {
+        private let lock = NSLock(); private var onMain: [Bool] = []
+        func add(_ v: Bool) { lock.lock(); onMain.append(v); lock.unlock() }
+        var all: [Bool] { lock.lock(); defer { lock.unlock() }; return onMain }
+    }
+
     func testSplitProducesTwoRecordingsAtMidpoint() async throws {
         let rec = try makeRecording(title: "Meeting", seconds: 4, segs: [
             (0, 1, "a", "ME", "Yuri"),

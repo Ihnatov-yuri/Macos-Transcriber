@@ -139,7 +139,7 @@ final class OutputHistoryTests: XCTestCase {
 
     // MARK: Export
 
-    func testExportWritesEverythingWithAManifest() throws {
+    func testExportWritesEverythingWithAManifest() async throws {
         let rec = try recording()
         try repo.snapshotVersion(of: rec, engineId: "parakeet", engineLabel: "Parakeet")
         try repo.replaceOutput(OutputDoc(presetId: "summary", title: "Summary", markdown: "one"), for: rec, provenance: prov)
@@ -164,6 +164,13 @@ final class OutputHistoryTests: XCTestCase {
         let data = try Data(contentsOf: folder.appendingPathComponent(txt.path))
         XCTAssertEqual(txt.bytes, data.count)
         XCTAssertEqual(try RecordingFolderExporter.files(in: folder).first { $0.path == txt.path }?.sha256, txt.sha256)
+
+        // The app's route, with the copy and the hashing off the main thread, writes the same folder.
+        let background = try await RecordingFolderExporter.exportInBackground(rec, presets: presets, to: out, includeAudio: true)
+        let again = try JSONDecoder.iso.decode(RecordingFolderExporter.Manifest.self,
+            from: Data(contentsOf: background.appendingPathComponent("manifest.json")))
+        XCTAssertEqual(again.files.map(\.path), paths)
+        XCTAssertEqual(again.files.map(\.sha256), manifest.files.map(\.sha256))
 
         let second = try RecordingFolderExporter.export(rec, presets: presets, to: out, includeAudio: false)
         XCTAssertNotEqual(second, folder, "an existing export is never overwritten")

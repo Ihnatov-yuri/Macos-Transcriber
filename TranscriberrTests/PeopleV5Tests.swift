@@ -63,6 +63,30 @@ final class PeopleV5Tests: XCTestCase {
         XCTAssertEqual(small.allSamples.map(\.count).reduce(0, +), small.print.embeddings.count)
     }
 
+    /// The people file is decoded once per version of the file, not on
+    /// every read; a change made elsewhere (the command-line tool) and a
+    /// damaged file must still be seen.
+    func testThePeopleFileIsReadAgainOnlyWhenItChanged() throws {
+        try store.remember(print([1, 0, 0, 0]), as: "Kate")
+        let before = PeopleStore.decodeCount
+        for _ in 0..<5 { XCTAssertEqual(store.load().map(\.name), ["Kate"]) }
+        XCTAssertEqual(PeopleStore.decodeCount, before, "an unchanged file is not decoded again")
+        // Written by another process: a second store on a file of its own, moved over this one.
+        let otherDir = dir.appendingPathComponent("other")
+        var other = PeopleStore(url: otherDir.appendingPathComponent("people.json"))
+        other.myVoice = { nil }
+        try other.remember(print([0, 1, 0, 0]), as: "Maria")
+        try other.remember(print([0, 0, 1, 0]), as: "Lana")
+        _ = try FileManager.default.replaceItemAt(store.url, withItemAt: other.url)
+        XCTAssertEqual(store.load().map(\.name), ["Lana", "Maria"])
+        // A write through the store is what the next read returns.
+        try store.remember(print([0, 0, 0, 1]), as: "Rado")
+        XCTAssertEqual(store.load().map(\.name), ["Lana", "Maria", "Rado"])
+        // Damaged: nobody, never the remembered copy.
+        try Data("not json".utf8).write(to: store.url)
+        XCTAssertEqual(store.load().count, 0)
+    }
+
     func testANewPersonIsCappedToo() throws {
         let p = try store.remember(print([1, 0, 0, 0], count: 155, seconds: 232), as: "Maria")
         XCTAssertEqual(p.print.embeddings.count, Person.maxEmbeddings)

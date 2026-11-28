@@ -371,13 +371,50 @@ nonisolated struct PeopleStore {
 
     private func read() throws -> [Person] {
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        // The file is megabytes of embeddings and was decoded on the main
+        // actor every time a recording was opened, and several times over
+        // at the end of each transcription. Decoded once per version of the
+        // file now: the stamp also catches a write by the command-line tool.
+        let stamp = Self.stamp(of: url)
+        if let stamp, let cached = Self.cache.get(url.path, stamp) { return cached }
+        Self.cache.countDecode()
         guard let file = try? JSONDecoder().decode(File.self, from: Data(contentsOf: url)),
               file.version == 1 else { throw PeopleError.unreadable }
         // Everyone, those of another embedding model included: every write
         // goes through here, and they must survive it (their samples can be
         // re-embedded). `load()` leaves them out.
+        if let stamp, stamp == Self.stamp(of: url) { Self.cache.set(url.path, stamp, file.people) }
         return file.people
     }
+
+    struct Stamp: Equatable { let modified: Date; let size: Int; let inode: Int }
+
+    static func stamp(of url: URL) -> Stamp? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = a[.modificationDate] as? Date, let size = a[.size] as? Int,
+              let inode = a[.systemFileNumber] as? Int else { return nil }
+        return Stamp(modified: modified, size: size, inode: inode)
+    }
+
+    private final class Cache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String: (Stamp, [Person])] = [:]
+        func get(_ path: String, _ stamp: Stamp) -> [Person]? {
+            lock.lock(); defer { lock.unlock() }
+            guard let e = entries[path], e.0 == stamp else { return nil }
+            return e.1
+        }
+        func set(_ path: String, _ stamp: Stamp, _ people: [Person]) {
+            lock.lock(); entries[path] = (stamp, people); lock.unlock()
+        }
+        func remove(_ path: String) { lock.lock(); entries[path] = nil; lock.unlock() }
+        private(set) var decodes = 0
+        func countDecode() { lock.lock(); decodes += 1; lock.unlock() }
+        var decodeCount: Int { lock.lock(); defer { lock.unlock() }; return decodes }
+    }
+    private static let cache = Cache()
+    /// How many times a people file has been decoded in this process.
+    static var decodeCount: Int { cache.decodeCount }
 
     private func write(_ people: [Person]) throws {
         let dir = url.deletingLastPathComponent()
@@ -386,8 +423,17 @@ nonisolated struct PeopleStore {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         AppLog.attempt("people", "keeping voices out of Time Machine") { try excluded.setResourceValues(values) }
-        try JSONEncoder().encode(File(people: people)).write(to: url, options: .atomic)
+        let data = try JSONEncoder().encode(File(people: people))
+        try data.write(to: url, options: .atomic)
         AppLog.attempt("people", "making \(url.lastPathComponent) owner-only") { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        // What was just written is what the next read would decode.
+        // Only when the file on disk is the one written here: another
+        // writer (the command-line tool) may have replaced it since.
+        if let stamp = Self.stamp(of: url), stamp.size == data.count {
+            Self.cache.set(url.path, stamp, people)
+        } else {
+            Self.cache.remove(url.path)
+        }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 

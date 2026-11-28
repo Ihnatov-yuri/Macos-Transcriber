@@ -8,8 +8,8 @@ import CryptoKit
 /// audio, and a manifest with a SHA-256 per file. Markdown and JSON only,
 /// so it opens anywhere and nothing of it depends on this app.
 enum RecordingFolderExporter {
-    struct Manifest: Codable, Equatable {
-        struct File: Codable, Equatable {
+    nonisolated struct Manifest: Codable, Equatable {
+        nonisolated struct File: Codable, Equatable {
             var path: String
             var bytes: Int
             var sha256: String
@@ -27,6 +27,54 @@ enum RecordingFolderExporter {
     @MainActor
     static func export(_ recording: Recording, presets: PresetStore, to parent: URL,
                        includeAudio: Bool, now: Date = Date()) throws -> URL {
+        let plan = try prepare(recording, presets: presets, to: parent, includeAudio: includeAudio, now: now)
+        try finish(plan)
+        return plan.root
+    }
+
+    /// The same export for the app's window: the text parts are written
+    /// here, from the library; the audio copy and the hashing of every file
+    /// (hundreds of megabytes for a long meeting, a slow volume possibly)
+    /// run away from the main actor.
+    @MainActor
+    static func exportInBackground(_ recording: Recording, presets: PresetStore, to parent: URL,
+                                   includeAudio: Bool, now: Date = Date()) async throws -> URL {
+        let plan = try prepare(recording, presets: presets, to: parent, includeAudio: includeAudio, now: now)
+        try await Task.detached(priority: .userInitiated) { try finish(plan) }.value
+        return plan.root
+    }
+
+    /// What is left to do once the library has been read.
+    nonisolated struct Plan: Sendable {
+        var root: URL
+        var audio: [URL]
+        var app: String
+        var now: Date
+        var recordingId: UUID
+        var title: String
+        var includesAudio: Bool
+    }
+
+    nonisolated static func finish(_ plan: Plan) throws {
+        let fm = FileManager.default
+        if plan.includesAudio {
+            let dir = plan.root.appendingPathComponent("audio", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for src in plan.audio where fm.fileExists(atPath: src.path) {
+                try fm.copyItem(at: src, to: dir.appendingPathComponent(src.lastPathComponent))
+            }
+        }
+        let manifest = Manifest(app: plan.app, exportedAt: plan.now, recordingId: plan.recordingId, title: plan.title,
+                                includesAudio: plan.includesAudio, files: try files(in: plan.root))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(manifest).write(to: plan.root.appendingPathComponent("manifest.json"), options: .atomic)
+    }
+
+    @MainActor
+    private static func prepare(_ recording: Recording, presets: PresetStore, to parent: URL,
+                                includeAudio: Bool, now: Date) throws -> Plan {
         let fm = FileManager.default
         let date = Date(timeIntervalSince1970: Double(recording.createdAtMillis) / 1000)
         let base = safe("\(recording.title) (\(dayFormatter.string(from: date)))")
@@ -121,28 +169,14 @@ enum RecordingFolderExporter {
             }
         }
 
-        if includeAudio {
-            let dir = root.appendingPathComponent("audio", isDirectory: true)
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let main = URL(fileURLWithPath: recording.audioPath)
-            var sources = [main]
-            for kind in ["mic", "sys"] {
-                if let s = AudioCompressor.sidecarURL(for: main, kind: kind) { sources.append(s) }
-            }
-            for src in sources where fm.fileExists(atPath: src.path) {
-                try fm.copyItem(at: src, to: dir.appendingPathComponent(src.lastPathComponent))
-            }
+        let main = URL(fileURLWithPath: recording.audioPath)
+        var sources = [main]
+        for kind in ["mic", "sys"] {
+            if let s = AudioCompressor.sidecarURL(for: main, kind: kind) { sources.append(s) }
         }
-
-        let manifest = Manifest(
-            app: "Transcriberr " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""),
-            exportedAt: now, recordingId: recording.id, title: recording.title,
-            includesAudio: includeAudio, files: try files(in: root))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(manifest).write(to: root.appendingPathComponent("manifest.json"), options: .atomic)
-        return root
+        return Plan(root: root, audio: sources,
+                    app: "Transcriberr " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""),
+                    now: now, recordingId: recording.id, title: recording.title, includesAudio: includeAudio)
     }
 
     private static func versionMarkdown(_ v: OutputVersion, title: String) -> String {
@@ -156,7 +190,7 @@ enum RecordingFolderExporter {
     }
 
     /// Every file under `root`, relative paths, sorted, hashed.
-    static func files(in root: URL) throws -> [Manifest.File] {
+    nonisolated static func files(in root: URL) throws -> [Manifest.File] {
         let fm = FileManager.default
         guard let e = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
         var out: [Manifest.File] = []

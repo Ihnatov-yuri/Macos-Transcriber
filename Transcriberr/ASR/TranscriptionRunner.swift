@@ -188,7 +188,12 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
         let loudest = await Task.detached { Self.loudestWindows(tracks) }.value
         guard !loudest.isEmpty, let whisper = factory.backend(for: .whisper) as? WhisperBackend else { return }
         do {
-            try await whisper.load(modelPath: nil)
+            // Cancellable, like the run's own load below: on a new Mac this
+            // is where the 3 GB model downloads.
+            try await Deadline.run(seconds: 6 * 3_600,
+                                   timeoutError: ASRError.modelLoadFailed(reason: "the model took more than six hours to load")) {
+                try await whisper.load(modelPath: nil)
+            }
             var codes: [String] = []
             for w in loudest { codes.append(try await whisper.detectLanguage(samples: w).code) }
             // large-v3 labels some Ukrainian windows "ru" (2 of 5 on a
@@ -198,6 +203,8 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
             guard uk * 2 >= codes.count else { return }
             let m = WhisperModel.pin(for: ["Ukrainian"])
             AppLog.info("runner", "Whisper model for this run: \(m.name) (the speech is Ukrainian)")
+        } catch is CancellationError {
+            return
         } catch {
             AppLog.warn("runner", "auto language check failed, keeping \(WhisperModel.selected.name): \(error.localizedDescription)")
         }
@@ -402,7 +409,17 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
             AppLog.info("runner", "meeting context: \"\(mc.title)\" · \(mc.attendees.count) attendees · \(mc.allTerms.count) terms (\(mc.pastTerms.count) from \(mc.pastMeetings) past meetings)")
         }
         do {
-            try await backend.load(modelPath: params.modelDirectory)
+            // Cancel must reach the run while a model downloads or builds:
+            // the load awaits a shared build that ignores the caller's
+            // cancellation, and this run holds the one run slot meanwhile,
+            // so every later run waited at "Queued…" until the download
+            // ended. The build carries on; a later load of another model
+            // waits for it, then builds its own (WhisperBackend.rebuild).
+            let modelPath = params.modelDirectory
+            try await Deadline.run(seconds: 6 * 3_600,
+                                   timeoutError: ASRError.modelLoadFailed(reason: "the model took more than six hours to load")) {
+                try await backend.load(modelPath: modelPath)
+            }
             AppLog.info("runner", "backend \(params.backend.rawValue) loaded")
         } catch {
             AppLog.error("runner", "backend load failed: \(error.localizedDescription)")

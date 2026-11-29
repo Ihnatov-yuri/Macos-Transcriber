@@ -48,6 +48,9 @@ func cmdMigrateAudio(dryRun: Bool) async -> Int32 {
     var bytesBefore: Int64 = 0, bytesAfter: Int64 = 0
 
     for rec in wavRecordings {
+        // Checked each time: the app can be opened minutes into a long
+        // migration. Every recording done so far is already saved.
+        if refuseIfAppRunning("migrate") { return 1 }
         let mainURL = URL(fileURLWithPath: rec.audioPath)
         // Two rows can share a base name (call.wav imported next to
         // call.m4a by a build that did not uniquify imports on the base):

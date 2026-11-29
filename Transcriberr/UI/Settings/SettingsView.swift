@@ -288,6 +288,13 @@ struct RecorderSettingsTab: View {
                         // rather than a room. Offered apart from real mics —
                         // meeting mode already records system audio properly, via
                         // a process tap.
+                        // The chosen mic, unplugged: without its own row the
+                        // picker shows blank.
+                        if let uid = settings.inputDeviceUID,
+                           !(devices + loopbacks).contains(where: { $0.uid == uid }) {
+                            Text(String(localized: "\(uid) (not connected)", comment: "A chosen microphone that is unplugged; the value is its device id"))
+                                .tag(uid)
+                        }
                         if !loopbacks.isEmpty {
                             Divider()
                             Section("Loopback (records system audio, not a room)") {

@@ -53,6 +53,19 @@ nonisolated final class AppContainer: @unchecked Sendable {
     let dictationSettings: DictationSettings
     let dictation: DictationController
 
+    /// The Record screen's model: one per app, not per window. A window
+    /// closed during a recording used to take the model with it, and the
+    /// next window showed an idle screen over a capture nothing could stop.
+    @MainActor var recordModel: RecordModel {
+        if let cachedRecordModel { return cachedRecordModel }
+        let model = RecordModel(container: self)
+        cachedRecordModel = model
+        return model
+    }
+    @ObservationIgnored @MainActor private var cachedRecordModel: RecordModel?
+    /// The model if a window ever asked for it; nil means nothing records.
+    @MainActor var activeRecordModel: RecordModel? { cachedRecordModel }
+
     // MARK: - Updates
     let updates = UpdateChecker()
 
@@ -82,6 +95,9 @@ nonisolated final class AppContainer: @unchecked Sendable {
     /// The recording open in Library, kept here so leaving for People (a
     /// speaker's page) and coming back reopens it.
     var librarySelection: UUID?
+    /// Bumped when a recording's audio is rewritten in place (a mic-mode
+    /// rebuild can end at the same path), so the player loads it again.
+    var audioRevisions: [UUID: Int] = [:]
     /// "Ask your meetings": survives leaving the Library.
     let meetingAsk = MeetingAskSession()
     /// Bumped by File > Delete Recording… (⌘⌫): Library asks to delete
@@ -209,6 +225,31 @@ nonisolated final class AppContainer: @unchecked Sendable {
         jobs.waitForAudio = { [weak self] id in
             await self?.audioPostProcessTracker.waitUntilIdle(id)
         }
+        jobs.followUpForResumed = { [weak self] recording, params in
+            guard let self, TranscriptionJobManager.resumedDraftWantsRefinement(
+                audioPath: recording.audioPath, keepVisibleUntilDone: params.keepVisibleUntilDone,
+                hasVersions: !recording.versions.isEmpty, backend: params.backend) else { return nil }
+            return RecordModel.params(file: params.file, container: self, languages: params.languages, isMeeting: true).1
+        }
+        jobs.markPostProcessPending = { [weak self] id in
+            guard let tracker = self?.audioPostProcessTracker else { return }
+            Task { await tracker.markPending(id) }
+        }
+        jobs.finishPostProcessing = { [weak self] id in
+            guard let self else { return }
+            Task { @MainActor in
+                // Looked up again now: deleted, or already processed, since.
+                guard let recording = try? self.repository.get(id: id), !recording.isDeleted,
+                      TranscriptionJobManager.needsPostProcessing(audioPath: recording.audioPath) else {
+                    await self.audioPostProcessTracker.clearPending(id)
+                    return
+                }
+                let main = URL(fileURLWithPath: recording.audioPath)
+                let isMeeting = AudioCompressor.sidecarURL(for: main, kind: "mic") != nil
+                _ = await RecordModel.finishPostProcessing(
+                    container: self, recording: recording, mainURL: main, wasMeeting: isMeeting)
+            }
+        }
         jobs.onIdle = { [weak self] in
             await self?.backendFactory.releaseTextIfIdle() ?? true
         }
@@ -247,7 +288,14 @@ nonisolated final class AppContainer: @unchecked Sendable {
                 // compressor already deleted would be dropped as "audio missing".
                 let repointed = self.repository.healMissingAudioPaths()
                 if repointed > 0 { AppLog.info("app", "repointed \(repointed) recording(s) at their compressed audio") }
+                AudioCompressor.removeStalePartials(in: WavRepair.recordingsDirectory)
                 self.jobManager.resumePendingTasks()
+                // Taken now, before the crash repair below adds rows of its own
+                // (those get the launch question instead).
+                let owed = self.postProcessingOwed()
+                if !owed.isEmpty {
+                    Task { @MainActor [weak self] in await self?.catchUpPostProcessing(owed) }
+                }
                 // Recordings cut short by a crash: fix their WAV headers and
                 // give them a library row. The candidate list is taken here,
                 // before anything can record, so a capture started while the
@@ -288,6 +336,60 @@ nonisolated final class AppContainer: @unchecked Sendable {
                     try? await backend.load(modelPath: nil)
                 }
             }
+        }
+    }
+
+    // MARK: - Post-processing a quit cut short
+
+    private static let postProcessTriedKey = "postProcess.catchUpTried"
+
+    /// Recordings of the last two weeks whose Stop never got to the echo
+    /// rebuild and compression (the app quit in the seconds after Stop),
+    /// with no run coming that would do it. Tried once each.
+    @MainActor
+    private func postProcessingOwed() -> [UUID] {
+        let since = Int64(Date().addingTimeInterval(-14 * 86_400).timeIntervalSince1970 * 1000)
+        let pending = Set(repository.pendingTasks().map(\.recordingId))
+        let tried = UserDefaults.standard.dictionary(forKey: Self.postProcessTriedKey) as? [String: Int64] ?? [:]
+        return ((try? repository.all()) ?? []).filter {
+            Self.owesPostProcessing(audioPath: $0.audioPath, createdAtMillis: $0.createdAtMillis, since: since,
+                                    isDictation: $0.folder?.isDictation == true,
+                                    queued: pending.contains($0.id) || jobManager.isActive($0.id),
+                                    tried: tried[$0.id.uuidString] != nil)
+        }.map(\.id)
+    }
+
+    nonisolated static func owesPostProcessing(audioPath: String, createdAtMillis: Int64, since: Int64,
+                                               isDictation: Bool, queued: Bool, tried: Bool) -> Bool {
+        createdAtMillis >= since && !isDictation && !queued && !tried
+            && TranscriptionJobManager.needsPostProcessing(audioPath: audioPath)
+            && FileManager.default.fileExists(atPath: audioPath)
+    }
+
+    @MainActor
+    private func catchUpPostProcessing(_ ids: [UUID]) async {
+        var tried = (UserDefaults.standard.dictionary(forKey: Self.postProcessTriedKey) as? [String: Int64] ?? [:])
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        tried = tried.filter { now - $0.value < 14 * 86_400_000 }
+        AppLog.info("app", "finishing \(ids.count) recording(s) a quit left uncompressed")
+        // Owed from the start: a merge or split of one of them waits.
+        for id in ids { await audioPostProcessTracker.markPending(id) }
+        for id in ids {
+            // Something else rewriting its files (a mic-mode change) first.
+            await audioPostProcessTracker.waitUntilIdle(id)
+            guard let recording = try? repository.get(id: id), !recording.isDeleted,
+                  TranscriptionJobManager.needsPostProcessing(audioPath: recording.audioPath),
+                  !jobManager.isActive(id) else {
+                await audioPostProcessTracker.clearPending(id)
+                continue
+            }
+            // Noted before the work: a try that crashes counts too.
+            tried[id.uuidString] = now
+            UserDefaults.standard.set(tried, forKey: Self.postProcessTriedKey)
+            let main = URL(fileURLWithPath: recording.audioPath)
+            _ = await RecordModel.finishPostProcessing(
+                container: self, recording: recording, mainURL: main,
+                wasMeeting: AudioCompressor.sidecarURL(for: main, kind: "mic") != nil)
         }
     }
 

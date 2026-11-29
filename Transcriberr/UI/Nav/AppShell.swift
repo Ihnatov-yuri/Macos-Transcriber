@@ -31,7 +31,7 @@ struct AppShell: View {
 
     @Environment(AppContainer.self) private var container
     @State private var section: Section = .library
-    /// The Record screen's model lives here, for the app's lifetime — see
+    /// The app's one Record screen model (owned by the container) — see
     /// RecordView.model for why a view-scoped one lost in-flight recordings.
     @State private var recordModel: RecordModel?
     private let sidebarWidth: CGFloat = 200
@@ -148,7 +148,7 @@ struct AppShell: View {
             section = .record
         }
         .task {
-            if recordModel == nil { recordModel = RecordModel(container: container) }
+            if recordModel == nil { recordModel = container.recordModel }
         }
     }
 

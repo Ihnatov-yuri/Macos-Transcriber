@@ -140,7 +140,7 @@ final class AudioCompressorTests: XCTestCase {
         XCTAssertEqual(finalURL, ghost, "on failure, the original URL must be returned unchanged")
     }
 
-    func testSidecarURLPrefersM4AOverLegacyWav() throws {
+    func testSidecarURLFindsEitherAndPrefersTheWavWhileItIsThere() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("sidecar_test_\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -156,8 +156,13 @@ final class AudioCompressorTests: XCTestCase {
         FileManager.default.createFile(atPath: wavSidecar.path, contents: Data())
         XCTAssertEqual(AudioCompressor.sidecarURL(for: main, kind: "mic")?.path, wavSidecar.path)
 
-        // Once a compressed sidecar exists alongside it, it wins.
+        // Both on disk: the compression never finished (the WAV goes only
+        // once its .m4a is verified), so the .m4a may be truncated.
         FileManager.default.createFile(atPath: m4aSidecar.path, contents: Data())
+        XCTAssertEqual(AudioCompressor.sidecarURL(for: main, kind: "mic")?.path, wavSidecar.path)
+
+        // Compressed only.
+        try FileManager.default.removeItem(at: wavSidecar)
         XCTAssertEqual(AudioCompressor.sidecarURL(for: main, kind: "mic")?.path, m4aSidecar.path)
     }
 }

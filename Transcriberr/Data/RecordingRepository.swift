@@ -341,25 +341,6 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             throw error
         }
 
-        // Reclaim disk space now that every WAV involved is fully written
-        // AND the recording is safely persisted. Bracketed with the busy
-        // marker exactly as `split()` does: the compressor DELETES the WAV
-        // the row currently points at, and without the marker a Run pressed
-        // on the fresh merge would see `waitUntilIdle` return instantly and
-        // open a file that was about to vanish mid-read.
-        await postProcessTracker.markBusy(merged.id)
-        let finalURL = await AudioCompressor.compressRecordingFiles(mainURL: url, includeSidecars: true)
-        if finalURL != url {
-            AppLog.attempt("repo", "pointing the merge at its compressed audio") { try updateAudioPath(finalURL, for: merged) }
-        }
-        await postProcessTracker.markIdle(merged.id)
-        // The row was in the Library during the compression and can have
-        // been deleted there: segments inserted into a deleted model crash.
-        guard merged.modelContext != nil, !merged.isDeleted else {
-            throw NSError(domain: "Merge", code: -3, userInfo: [NSLocalizedDescriptionKey:
-                String(localized: "The merged recording was deleted before its transcript was copied.")])
-        }
-
         // Remap b's SPEAKER_NN keys past a's highest index.
         var maxIdx = -1
         for seg in segsA {
@@ -437,6 +418,27 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             // restore as an empty transcript.
             BackupService.backupRecording(merged)
         }
+        // Reclaim disk space now that every WAV involved is fully written
+        // AND the recording is safely persisted, transcript included: a quit
+        // during a long transcode used to leave a finished-looking merge
+        // with no lines. Bracketed with the busy
+        // marker exactly as `split()` does: the compressor DELETES the WAV
+        // the row currently points at, and without the marker a Run pressed
+        // on the fresh merge would see `waitUntilIdle` return instantly and
+        // open a file that was about to vanish mid-read.
+        await postProcessTracker.markBusy(merged.id)
+        let finalURL = await AudioCompressor.compressRecordingFiles(mainURL: url, includeSidecars: true)
+        if finalURL != url {
+            AppLog.attempt("repo", "pointing the merge at its compressed audio") { try updateAudioPath(finalURL, for: merged) }
+        }
+        await postProcessTracker.markIdle(merged.id)
+        // The row was in the Library during the compression and can have
+        // been deleted there.
+        guard merged.modelContext != nil, !merged.isDeleted else {
+            throw NSError(domain: "Merge", code: -3, userInfo: [NSLocalizedDescriptionKey:
+                String(localized: "The merged recording was deleted while its audio was being compressed.")])
+        }
+
         AppLog.info("repo", "merged '\(titleA)' + '\(titleB)' → \(finalURL.lastPathComponent) (\(copies.count) segments)")
         return merged
     }
@@ -653,17 +655,6 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             try save(second)
             halvesSaved = true
 
-            // Reclaim disk space now that every WAV involved is fully
-            // written AND both recordings are safely persisted. A failure
-            // here must never cost the recording — AudioCompressor already
-            // deleted the pre-compression WAV on success, so swallow (not
-            // propagate), same as merge().
-            async let ca = AudioCompressor.compressRecordingFiles(mainURL: urlA, includeSidecars: true)
-            async let cb = AudioCompressor.compressRecordingFiles(mainURL: urlB, includeSidecars: true)
-            let (finalA, finalB) = await (ca, cb)
-            if finalA != urlA { AppLog.attempt("repo", "pointing the first part at its compressed audio") { try updateAudioPath(finalA, for: first) } }
-            if finalB != urlB { AppLog.attempt("repo", "pointing the second part at its compressed audio") { try updateAudioPath(finalB, for: second) } }
-
             guard recording.modelContext != nil, !recording.isDeleted else {
                 throw NSError(domain: "Split", code: -3, userInfo: [
                     NSLocalizedDescriptionKey: String(localized: "The recording was deleted while it was being split.")])
@@ -719,6 +710,19 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             BackupService.backupRecording(first)
             BackupService.backupRecording(second)
 
+            let sourcePath = recording.audioPath
+            // Reclaim disk space now that every WAV involved is fully
+            // written AND both recordings are safely persisted, transcripts
+            // included (a quit mid-transcode must not leave empty halves). A failure
+            // here must never cost the recording — AudioCompressor already
+            // deleted the pre-compression WAV on success, so swallow (not
+            // propagate), same as merge().
+            async let ca = AudioCompressor.compressRecordingFiles(mainURL: urlA, includeSidecars: true)
+            async let cb = AudioCompressor.compressRecordingFiles(mainURL: urlB, includeSidecars: true)
+            let (finalA, finalB) = await (ca, cb)
+            if finalA != urlA { AppLog.attempt("repo", "pointing the first part at its compressed audio") { try updateAudioPath(finalA, for: first) } }
+            if finalB != urlB { AppLog.attempt("repo", "pointing the second part at its compressed audio") { try updateAudioPath(finalB, for: second) } }
+
             // Best-effort quality upgrade, main audio only: when the SOURCE
             // was itself already compressed, everything above just paid a
             // SECOND lossy AAC pass on top of the source's own first one —
@@ -737,8 +741,11 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             // Paths read here, not inside the `async let`s: those run as
             // child tasks off this thread, and a SwiftData model must not be
             // read there (the strict-concurrency audit flagged it).
-            let sourcePath = recording.audioPath, firstPath = first.audioPath, secondPath = second.audioPath
-            if URL(fileURLWithPath: sourcePath).pathExtension.lowercased() == "m4a" {
+            // A half deleted in the Library during the compression: no
+            // upgrade for either, the parts keep their re-encoded audio.
+            let bothKept = [first, second].allSatisfy { $0.modelContext != nil && !$0.isDeleted }
+            let firstPath = bothKept ? first.audioPath : "", secondPath = bothKept ? second.audioPath : ""
+            if bothKept, URL(fileURLWithPath: sourcePath).pathExtension.lowercased() == "m4a" {
                 async let upgradedA = losslessTrim(
                     source: URL(fileURLWithPath: sourcePath),
                     startSeconds: 0, endSeconds: cutSeconds, replacing: firstPath)

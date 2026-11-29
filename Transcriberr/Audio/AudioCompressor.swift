@@ -52,6 +52,9 @@ nonisolated enum AudioCompressor {
     /// still took, and a crash in that stretch would strand the row. This
     /// way the gap is just delete → return → the caller's repoint.
     static func compressRecordingFiles(mainURL: URL, includeSidecars: Bool) async -> URL {
+        // Only a WAV main: given its own .m4a, the commit below would delete
+        // the file it had just written.
+        guard mainURL.pathExtension.lowercased() == "wav" else { return mainURL }
         async let main = transcodeVerifiedOrLog(mainURL, label: "main file")
         if includeSidecars {
             await withTaskGroup(of: Void.self) { group in
@@ -106,14 +109,14 @@ nonisolated enum AudioCompressor {
     /// `.m4a` left behind.
     private static func transcodeVerified(_ wav: URL) async throws -> URL {
         let m4a = wav.deletingPathExtension().appendingPathExtension("m4a")
+        // Written under a hidden name and renamed once verified: a quit or
+        // crash mid-transcode must not leave a truncated file under the
+        // name every reader looks for.
+        let partial = partialURL(for: m4a)
+        defer { try? FileManager.default.removeItem(at: partial) }
         let originalDuration = try await duration(of: wav)
-        do {
-            try await transcode(from: wav, to: m4a)
-        } catch {
-            try? FileManager.default.removeItem(at: m4a)
-            throw error
-        }
-        let newDuration = try await duration(of: m4a)
+        try await transcode(from: wav, to: partial)
+        let newDuration = try await duration(of: partial)
         // Relative tolerance, not a flat absolute one: a fixed 0.5s window
         // gives essentially no protection on a short clip (a 0.3s clip
         // collapsing to 0.1s passes a flat 0.5s check) while being tighter
@@ -122,10 +125,29 @@ nonisolated enum AudioCompressor {
         // ~64ms at 16kHz) on very short clips.
         let tolerance = max(0.15, originalDuration * 0.02)
         guard abs(newDuration - originalDuration) < tolerance else {
-            try? FileManager.default.removeItem(at: m4a)
             throw CompressError.durationMismatch(original: originalDuration, transcoded: newDuration)
         }
+        if FileManager.default.fileExists(atPath: m4a.path) {
+            try FileManager.default.removeItem(at: m4a)
+        }
+        try FileManager.default.moveItem(at: partial, to: m4a)
         return m4a
+    }
+
+    /// Transcodes a quit cut short. Called at launch, before anything
+    /// compresses again.
+    static func removeStalePartials(in dir: URL) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        for name in names where name.hasPrefix(".partial-") {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+            AppLog.info("compressor", "removed \(name) left by an interrupted compression")
+        }
+    }
+
+    static func partialURL(for m4a: URL) -> URL {
+        m4a.deletingLastPathComponent()
+            .appendingPathComponent(".partial-" + m4a.lastPathComponent)
     }
 
     /// The commit half: delete `wav` now that `m4a` is verified.
@@ -141,12 +163,13 @@ nonisolated enum AudioCompressor {
         }
     }
 
-    /// Locates a recording's `<base>.<kind>.{m4a,wav}` sidecar — checks the
-    /// compressed extension first, falls back to the pre-migration WAV so
-    /// recordings made before this shipped keep working unchanged.
+    /// Locates a recording's `<base>.<kind>.{wav,m4a}` sidecar. The WAV
+    /// first: it is deleted only after its `.m4a` was verified, so while it
+    /// is there the compression never finished (older builds wrote straight
+    /// to the final name, and a quit left that file truncated).
     static func sidecarURL(for mainURL: URL, kind: String) -> URL? {
         let base = mainURL.deletingPathExtension()
-        for ext in ["\(kind).m4a", "\(kind).wav"] {
+        for ext in ["\(kind).wav", "\(kind).m4a"] {
             let candidate = base.appendingPathExtension(ext)
             if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
         }

@@ -52,6 +52,9 @@ func cmdMigrateEcho(dryRun: Bool) async -> Int32 {
     var rebuilt = 0, failed = 0
 
     for rec in meetingRecordings {
+        // Checked each time: the app can be opened minutes into a long
+        // migration. Every recording done so far is already saved.
+        if refuseIfAppRunning("migrate-echo") { return 1 }
         let mainURL = URL(fileURLWithPath: rec.audioPath)
         guard FileManager.default.fileExists(atPath: mainURL.path) else {
             print("[migrate-echo]   ⚠️ '\(rec.title)' — audioPath doesn't exist on disk, skipping")

@@ -92,6 +92,11 @@ final class RecordModel {
     /// Exposed so the record screen can pick the right waveform source.
     var meetingActive: Bool { activeMeeting }
     private var isStopping = false
+    /// Set by `stopForQuit`: the stop also waits for the work that would
+    /// be lost with the process.
+    private var quitting = false
+    /// Why the last stop could not save, so a quit is called off.
+    private var stopFailed = false
     /// The crashed recording this session carries on: Stop joins the two.
     private(set) var continuing: InterruptedRecording?
     var lastError: String?
@@ -208,6 +213,48 @@ final class RecordModel {
         }
     }
 
+    /// A recording is open, or a stop is still saving one.
+    var holdsRecording: Bool { Self.holdsRecording(uiState, starting: isStarting, stopping: isStopping) }
+
+    static func holdsRecording(_ state: UIState, starting: Bool, stopping: Bool) -> Bool {
+        starting || stopping || state == .recording || state == .paused
+    }
+
+    /// Quit while recording: stop and save as Stop does. False when it
+    /// could not be saved, so the app stays open to say why (`lastError`).
+    func stopForQuit() async -> Bool {
+        quitting = true
+        defer { quitting = false }
+        // A start or a stop already under way finishes first.
+        while isStarting || isStopping { try? await Task.sleep(nanoseconds: 50_000_000) }
+        if sessionRunning { await endRecording() }
+        return !stopFailed
+    }
+
+    /// The audio no longer reaches the disk, or has stopped arriving.
+    private func reportProblem(_ message: String) {
+        notice = message
+        RecordingNoticeHUD.shared.show(
+            title: activeMeeting
+                ? String(localized: "Meeting recording", comment: "Pop-out note title: something happened to the meeting being recorded")
+                : String(localized: "Recording", comment: "Pop-out note title: something happened to the recording"),
+            text: message)
+    }
+
+    /// Below this a long meeting (about 0.7 GB an hour) can fill the disk.
+    nonisolated static let lowSpaceBytes: Int64 = 2_000_000_000
+
+    nonisolated static func lowSpaceNotice(freeBytes: Int64?) -> String? {
+        guard let freeBytes, freeBytes < lowSpaceBytes else { return nil }
+        let free = ByteCountFormatter.string(fromByteCount: max(0, freeBytes), countStyle: .file)
+        return String(localized: "Only \(free) free on this Mac. A meeting takes about 0.7 GB an hour.")
+    }
+
+    nonisolated static func freeBytes(at url: URL) -> Int64? {
+        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage
+    }
+
     func pause() {
         guard uiState == .recording else { return }
         if activeMeeting { container.meetingRecorder.pause() } else { container.recorder.pause() }
@@ -246,6 +293,7 @@ final class RecordModel {
         defer { isStarting = false }
         lastError = nil
         notice = nil
+        stopFailed = false
         // Dictation already refuses to start while a recording is running;
         // without the mirror image, ⌘N (or the Record button) during a
         // dictation session would open a second engine — and a second
@@ -273,10 +321,7 @@ final class RecordModel {
                 // is usually in the call, not here.
                 container.meetingRecorder.onMicMoved = { [weak self] message in
                     guard let self, self.activeMeeting, self.sessionRunning else { return }
-                    self.notice = message
-                    RecordingNoticeHUD.shared.show(
-                        title: String(localized: "Meeting recording", comment: "Pop-out note title: something happened to the meeting being recorded"),
-                        text: message)
+                    self.reportProblem(message)
                 }
                 try await container.meetingRecorder.start()
                 // The calendar question, asked now while the user is here
@@ -285,6 +330,24 @@ final class RecordModel {
                     Task { _ = await MeetingContext.requestAccess(EKEventStore(), ask: true) }
                 }
             } else {
+                // The mic recorder cannot carry on: save what it has, as
+                // for a meeting, instead of showing RECORDING over it.
+                container.recorder.onFailed = { [weak self] message in
+                    Task { @MainActor [weak self] in
+                        guard let self, !self.activeMeeting, self.sessionRunning else { return }
+                        await self.endRecording()
+                        // The stop's own error, if it could not save, stays.
+                        guard !self.stopFailed else { return }
+                        self.lastError = message
+                        RecordingNoticeHUD.shared.show(
+                            title: String(localized: "Recording", comment: "Pop-out note title: something happened to the recording"),
+                            text: message)
+                    }
+                }
+                container.recorder.onWriteFailed = { [weak self] message in
+                    guard let self, !self.activeMeeting, self.sessionRunning else { return }
+                    self.reportProblem(message)
+                }
                 try await container.recorder.start()
             }
             uiState = .recording
@@ -295,6 +358,12 @@ final class RecordModel {
                 notice = next.isMeeting
                     ? String(localized: "Continuing the meeting cut short at \(cutAt). Stop joins the two parts.")
                     : String(localized: "Continuing the recording cut short at \(cutAt). Stop joins the two parts.")
+            }
+
+            if let low = Self.lowSpaceNotice(freeBytes: Self.freeBytes(at: WavRepair.recordingsDirectory)) {
+                let kept = notice
+                reportProblem(low)
+                if let kept { notice = kept }
             }
 
             liveWorker.clear()
@@ -342,6 +411,7 @@ final class RecordModel {
         // double-press must not run a second stop and save a duplicate row.
         guard !isStopping else { return }
         isStopping = true
+        stopFailed = false
         defer {
             isStopping = false
             // Held Super runs carry on (see RecordingActivity) — on every
@@ -367,6 +437,7 @@ final class RecordModel {
                 // simply discarding the recording.
                 // Only the mic recorder keeps a failure state; for a meeting
                 // it would be a stale reason from some other session.
+                stopFailed = true
                 if !wasMeeting, case .failed(let reason) = container.recorder.state {
                     lastError = reason
                 } else if lastError == nil {
@@ -434,7 +505,7 @@ final class RecordModel {
                 // one is transcribed.
                 let transcribe = autoTranscribe
                 notice = nil
-                Task { @MainActor [weak self] in
+                let work = Task { @MainActor [weak self] in
                     let partURL = await Self.finishPostProcessing(
                         container: container, recording: recording, mainURL: url, wasMeeting: wasMeeting)
                     do {
@@ -455,6 +526,20 @@ final class RecordModel {
                         }
                     }
                 }
+                if quitting { await work.value }
+            } else if autoTranscribe, quitting {
+                // No turn of the main actor is left before the process ends:
+                // queued now, the run is a pending row the next launch
+                // resumes, with this Stop's rebuild and compression.
+                let (params, followUp) = Self.params(file: url, container: container, languages: languages, isMeeting: wasMeeting)
+                // Its rebuild and compression once the run has read the file,
+                // as below, in case the quit is called off after all.
+                container.jobManager.enqueue(recording, params: params, followUp: followUp) {
+                    Task { @MainActor in
+                        _ = await Self.finishPostProcessing(
+                            container: container, recording: recording, mainURL: url, wasMeeting: wasMeeting)
+                    }
+                }
             } else if autoTranscribe {
                 let jobManager = container.jobManager
                 let (params, followUp) = Self.params(file: url, container: container, languages: languages, isMeeting: wasMeeting)
@@ -469,15 +554,17 @@ final class RecordModel {
                     }
                 }
             } else {
-                Task { @MainActor [weak self] in
+                let work = Task { @MainActor [weak self] in
                     let finalURL = await Self.finishPostProcessing(
                         container: container, recording: recording, mainURL: url, wasMeeting: wasMeeting)
                     if let self, finalURL != url, self.uiState == .finished(url) {
                         self.uiState = .finished(finalURL)
                     }
                 }
+                if quitting { await work.value }
             }
         } catch {
+            stopFailed = true
             lastError = error.localizedDescription
             activeMeeting = false
             uiState = .idle
@@ -497,7 +584,9 @@ final class RecordModel {
         container: AppContainer, recording: Recording, mainURL: URL, wasMeeting: Bool
     ) async -> URL {
         let tracker = container.audioPostProcessTracker
-        await tracker.markBusy(recording.id)
+        // The id now: the recording can be deleted during the work below.
+        let id = recording.id
+        await tracker.markBusy(id)
         let rebuiltURL = wasMeeting
             ? (await MeetingMixRebuilder.rebuildMix(mainURL: mainURL) ?? mainURL)
             : mainURL
@@ -505,7 +594,7 @@ final class RecordModel {
         if finalURL != mainURL {
             try? container.repository.updateAudioPath(finalURL, for: recording)
         }
-        await tracker.markIdle(recording.id)
+        await tracker.markIdle(id)
         return finalURL
     }
 }

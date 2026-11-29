@@ -173,6 +173,9 @@ nonisolated final class DictationController: @unchecked Sendable {
     /// flush. Their final pass may legitimately hold nothing but a silent
     /// tail — that must end like a success, not as "Nothing heard".
     private var deliveredSessions = Set<Int>()
+    /// Something a session lost on the way (a passage not recognised, the
+    /// microphone): said when it ends, in place of a clean success.
+    private var sessionProblems: [Int: String] = [:]
     /// Sessions that queued at least one pause flush. A flush may still be
     /// in flight when the stop tap lands, so this — not `deliveredSessions`
     /// — decides whether a tiny final tail must still go through the queue
@@ -679,6 +682,12 @@ nonisolated final class DictationController: @unchecked Sendable {
             if await !backend.isReady { try? await backend.load(modelPath: nil) }
         }
 
+        capture.onCaptureLost = { [weak self] in
+            guard let self, self.sessionID == session, self.phase == .listening else { return }
+            self.sessionProblems[session] = String(localized: "The microphone was lost, so the dictation ended there")
+            self.finish()
+        }
+
         let previousTeardown = teardown
         startTask = Task { @MainActor [weak self] in
             await previousTeardown?.value
@@ -770,7 +779,9 @@ nonisolated final class DictationController: @unchecked Sendable {
                 AppLog.info("dictation", String(format: "session ended with %.2fs of audio — dropped quietly", seconds))
                 // .inserting too: an earlier session's passage may have
                 // landed meanwhile, and nothing else would end that phase.
-                if self.phase == .transcribing || self.phase == .inserting {
+                if let problem = self.sessionProblems.removeValue(forKey: session) {
+                    self.finalMessage(problem, session: session)
+                } else if self.phase == .transcribing || self.phase == .inserting {
                     self.phase = .idle
                     self.updateHUD()
                 }
@@ -990,7 +1001,7 @@ nonisolated final class DictationController: @unchecked Sendable {
             AppLog.warn("dictation", "password field with a cloud engine — passage dropped, nothing sent")
             if final {
                 deliveredSessions.remove(passage.session)
-                finalMessage(String(localized: "Passwords are dictated with a local engine only"))
+                finalMessage(String(localized: "Passwords are dictated with a local engine only"), session: passage.session)
             }
             return
         }
@@ -1037,7 +1048,7 @@ nonisolated final class DictationController: @unchecked Sendable {
                     } else if !draft.chunks.isEmpty {
                         await deliverStyled(draft, passage: passage)
                     } else {
-                        finalMessage(String(localized: "Removed the last passage"))
+                        finalMessage(String(localized: "Removed the last passage"), session: passage.session)
                     }
                     return
                 }
@@ -1068,13 +1079,25 @@ nonisolated final class DictationController: @unchecked Sendable {
         } catch {
             AppLog.error("dictation", "recognition failed: \(error.localizedDescription)")
             lastError = error.localizedDescription
+            // Recognition failing must not throw the speech away: with
+            // history on, the audio is kept and can be transcribed again.
+            if settings.keepHistory, !passage.context.isSecure, !cancelledSessions.contains(passage.session) {
+                saveHistory(samples: raw, seconds: seconds,
+                            text: String(localized: "[Not recognised: transcribe this recording again]"))
+            }
+            if !final {
+                sessionProblems[passage.session] = String(localized: "Part of this dictation was not recognised")
+            }
             if final {
+                let earlier = sessionProblems.removeValue(forKey: passage.session)
                 // The words collected before the failing pass are still written.
                 if passage.style != .off, let draft = styledDrafts.removeValue(forKey: passage.session),
                    !draft.chunks.isEmpty, !cancelledSessions.contains(passage.session) {
+                    sessionProblems[passage.session] = earlier
+                        ?? String(localized: "Part of this dictation was not recognised")
                     await deliverStyled(draft, passage: passage)
                 } else {
-                    finalMessage(String(localized: "Recognition failed: \(error.localizedDescription)"))
+                    finalMessage(String(localized: "Recognition failed: \(error.localizedDescription)"), session: passage.session)
                 }
             }
             return
@@ -1134,6 +1157,11 @@ nonisolated final class DictationController: @unchecked Sendable {
             saveHistory(samples: raw, seconds: seconds, text: text)
         }
 
+        // An earlier pass of this session was lost: say so at the end
+        // instead of ending as a clean success.
+        let problem = final ? sessionProblems.removeValue(forKey: passage.session) : nil
+        let notice = notice ?? problem
+
         if final {
             playSound("Tink")
             // A new session may already be listening, or recognizing its own
@@ -1147,19 +1175,19 @@ nonisolated final class DictationController: @unchecked Sendable {
             switch outcome {
             case .pasted, .paneAppended:
                 if let notice {
-                    finalMessage(notice)
+                    finalMessage(notice, session: passage.session)
                 } else {
                     phase = .idle
                     updateHUD(showResultBriefly: true)
                 }
             case .copiedOnly:
-                finalMessage(String(localized: "Copied — press ⌘V. Grant Accessibility to auto-insert."))
+                finalMessage(String(localized: "Copied — press ⌘V. Grant Accessibility to auto-insert."), session: passage.session)
             case .appChanged:
                 finalMessage(secret ? String(localized: "You switched apps — password not inserted")
-                                    : String(localized: "You switched apps — pastes when you return"))
+                                    : String(localized: "You switched apps — pastes when you return"), session: passage.session)
             case .fieldChanged:
                 finalMessage(secret ? String(localized: "You left the password field — password not inserted")
-                                    : String(localized: "Password field — the text is in the Dictate pad"))
+                                    : String(localized: "Password field — the text is in the Dictate pad"), session: passage.session)
             }
         } else if outcome == .copiedOnly {
             // Keep listening, but tell the user once.
@@ -1185,7 +1213,7 @@ nonisolated final class DictationController: @unchecked Sendable {
                                           secret: passage.context.isSecure)
             return .paneAppended
         }
-        if phase == .transcribing {
+        if passage.session == sessionID, phase == .transcribing {
             phase = .inserting
             updateHUD()
         }
@@ -1280,7 +1308,7 @@ nonisolated final class DictationController: @unchecked Sendable {
         // another app (any app or web page can open the link).
         if passage.target != .frontmostApp, lastInsertion?.target == .frontmostApp {
             AppLog.warn("dictation", "scratch that from a pad session → the last passage went to an app, not removing")
-            if final { finalMessage(String(localized: "Nothing to scratch")) }
+            if final { finalMessage(String(localized: "Nothing to scratch"), session: passage.session) }
             return
         }
         // The passage to take back may still be queued behind an earlier
@@ -1297,12 +1325,12 @@ nonisolated final class DictationController: @unchecked Sendable {
                 AppLog.warn("dictation", "scratch that → the passage is not in the app, not removing")
                 lastText = ""
                 lastInsertion = nil
-                if final { finalMessage(String(localized: "Couldn't remove the last passage")) }
+                if final { finalMessage(String(localized: "Couldn't remove the last passage"), session: passage.session) }
                 return
             }
         }
         guard let last = lastInsertion, Date().timeIntervalSince(last.at) < 180 else {
-            if final { finalMessage(String(localized: "Nothing to scratch")) }
+            if final { finalMessage(String(localized: "Nothing to scratch"), session: passage.session) }
             return
         }
         var removed = false
@@ -1325,7 +1353,7 @@ nonisolated final class DictationController: @unchecked Sendable {
         AppLog.info("dictation", "scratch that → \(removed ? "removed \(last.inserted.count) chars" : "not possible")")
         let shown = last.secret ? "•••" : String(last.inserted.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         lastText = removed ? String(localized: "Scratched: “\(shown)…”") : ""
-        if final { finalMessage(removed ? String(localized: "Removed the last passage") : String(localized: "Couldn't remove the last passage")) }
+        if final { finalMessage(removed ? String(localized: "Removed the last passage") : String(localized: "Couldn't remove the last passage"), session: passage.session) }
     }
 
     // MARK: - Polish (optional text-model pass)
@@ -1787,23 +1815,28 @@ nonisolated final class DictationController: @unchecked Sendable {
     /// landed, is a false alarm (the most common one in the log).
     @MainActor
     private func endEmptyFinal(passage: Passage) {
+        let problem = sessionProblems.removeValue(forKey: passage.session)
         guard deliveredSessions.remove(passage.session) != nil else {
-            finalMessage(String(localized: "Nothing heard", comment: "Dictation HUD: no speech was picked up"))
+            finalMessage(problem ?? String(localized: "Nothing heard", comment: "Dictation HUD: no speech was picked up"),
+                         session: passage.session)
             return
         }
         AppLog.info("dictation", "silent tail after a delivered flush — ending as success")
         playSound("Tink")
-        if phase == .transcribing || phase == .inserting {
+        if let problem {
+            finalMessage(problem, session: passage.session)
+        } else if Self.ownsPhase(passageSession: passage.session, currentSession: sessionID, phase: phase) {
             phase = .idle
             updateHUD(showResultBriefly: true)
         }
     }
 
-    /// Outcome notice for a FINAL pass. Skipped when a newer session is
-    /// already listening — a notice must never stop an active capture.
+    /// Outcome notice for a FINAL pass. Skipped once a newer session has
+    /// the screen — a notice must never stop an active capture, nor end a
+    /// newer session that is still being recognized.
     @MainActor
-    private func finalMessage(_ text: String) {
-        guard phase == .transcribing || phase == .inserting else {
+    private func finalMessage(_ text: String, session: Int) {
+        guard Self.ownsPhase(passageSession: session, currentSession: sessionID, phase: phase) else {
             AppLog.info("dictation", "notice suppressed (session active): \(text)")
             return
         }

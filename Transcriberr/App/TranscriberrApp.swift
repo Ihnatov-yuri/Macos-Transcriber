@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import AppKit
+import Carbon
 
 @main
 struct TranscriberrApp: App {
@@ -204,14 +205,131 @@ struct TranscriberrApp: App {
 /// away with us (the device disappears and the call app picks another mic,
 /// or none), so ask first.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var stoppingToQuit = false
+    /// "Quit Anyway" was chosen while a stop hung: the next terminate goes.
+    private var quitAnyway = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard VirtualMicrophone.shared.isInUseByCall else { return .terminateNow }
+        // Read first: a modal alert below can change the current event.
+        let deferred = Self.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent)
+        if quitAnyway { return .terminateNow }
+        // A recording first: quitting would cut it short and skip what Stop
+        // does for it.
+        if stoppingToQuit {
+            // The stop can hang (a device that never lets go): a second
+            // Quit must still be able to end the app.
+            return Self.askStillSaving() ? .terminateNow : .terminateCancel
+        }
+        if let model = AppContainer.shared?.activeRecordModel, model.holdsRecording {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "A recording is in progress")
+            alert.informativeText = String(localized: "Quitting now ends it. Stop and Quit saves it to the Library first.")
+            alert.addButton(withTitle: String(localized: "Keep Recording"))
+            alert.addButton(withTitle: String(localized: "Stop and Quit"))
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            stoppingToQuit = true
+            // A logout, restart or shutdown (an Apple Event): answered later,
+            // so macOS carries on once the recording is saved instead of
+            // being called off. Measured: the main actor keeps running while
+            // the answer is owed when the quit came from an event; from a
+            // main-queue block (the app's own terminate calls) it would not,
+            // so those, and ⌘Q, cancel here and quit again once saved.
+            Task { @MainActor in
+                let outcome = await Self.stopWatchingForHang(model)
+                if outcome == .quitAnyway {
+                    self.quitAnyway = true
+                    if deferred { NSApp.reply(toApplicationShouldTerminate: true) } else { NSApp.terminate(nil) }
+                    return
+                }
+                let saved = outcome == .saved
+                self.stoppingToQuit = false
+                if !saved {
+                    // Said here too: the Record screen may have no window.
+                    let failed = NSAlert()
+                    failed.messageText = String(localized: "The recording could not be saved")
+                    failed.informativeText = model.lastError ?? ""
+                    failed.runModal()
+                }
+                if deferred {
+                    NSApp.reply(toApplicationShouldTerminate: saved && Self.confirmQuitDuringCall())
+                } else if saved {
+                    NSApp.terminate(nil)
+                }
+            }
+            return deferred ? .terminateLater : .terminateCancel
+        }
+        return Self.confirmQuitDuringCall() ? .terminateNow : .terminateCancel
+    }
+
+    /// A quit macOS sent (log out, restart, shut down, the Dock), which an
+    /// answer of "cancel" would call off.
+    static func isSystemQuit(_ event: NSAppleEventDescriptor?) -> Bool {
+        event?.eventID == AEEventID(kAEQuitApplication)
+    }
+
+    enum QuitStop: Equatable { case saved, failed, quitAnyway }
+
+    /// The stop for a quit, with a way out when it takes too long. The
+    /// question is put from the run loop, not from this task: an alert run
+    /// from a main-actor task holds the main actor for as long as it is up,
+    /// and the stop it asks about would stand still (measured). It goes
+    /// away by itself once the stop is done.
+    @MainActor
+    private static func stopWatchingForHang(_ model: RecordModel) async -> QuitStop {
+        var result: Bool?
+        var anyway = false
+        var asking: Task<Void, Never>?
+        Task { @MainActor in result = await model.stopForQuit() }
+        var waited = 0.0
+        while result == nil, !anyway {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 0.1
+            if waited >= 30, asking == nil {
+                asking = Task { @MainActor in
+                    if await askFromRunLoop(stillSaving: { result == nil }) { anyway = true }
+                    asking = nil
+                    waited = 0
+                }
+            }
+        }
+        if asking != nil { NSApp.abortModal() }
+        if anyway { return .quitAnyway }
+        return result == true ? .saved : .failed
+    }
+
+    @MainActor
+    private static func askFromRunLoop(stillSaving: @escaping @MainActor () -> Bool) async -> Bool {
+        await withCheckedContinuation { cont in
+            RunLoop.main.perform(inModes: [.common]) {
+                // Saved before the run loop got here: nothing to ask.
+                MainActor.assumeIsolated { cont.resume(returning: stillSaving() ? askStillSaving() : false) }
+            }
+        }
+    }
+
+    /// True: quit anyway.
+    @MainActor
+    private static func askStillSaving() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Still saving the recording")
+        alert.informativeText = String(localized: "Transcriberr quits by itself once the recording is saved. Quitting now may lose its end.")
+        alert.addButton(withTitle: String(localized: "Wait"))
+        alert.addButton(withTitle: String(localized: "Quit Anyway"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Quit with a call on the Transcriberr Microphone: the call's mic goes
+    /// away with us, so ask first. True: go ahead.
+    @MainActor
+    private static func confirmQuitDuringCall() -> Bool {
+        guard VirtualMicrophone.shared.isInUseByCall else { return true }
         let alert = NSAlert()
         alert.messageText = String(localized: "A call is using the Transcriberr Microphone")
         alert.informativeText = String(localized: "If you quit, the microphone disappears from the call. Most call apps then switch to your Mac's microphone without the echo filter; some go silent until you pick a microphone again.")
         alert.addButton(withTitle: String(localized: "Quit Anyway"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationWillTerminate(_ notification: Notification) {

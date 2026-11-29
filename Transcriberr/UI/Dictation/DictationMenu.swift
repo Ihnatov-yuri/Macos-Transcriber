@@ -109,6 +109,9 @@ struct MicrophonePicker: View {
             }
             if let extra {
                 Text("\(extra.name) (loopback)").tag(extra.uid)
+            } else if let chosen, !mics.contains(where: { $0.uid == chosen }) {
+                Text(String(localized: "\(chosen) (not connected)", comment: "A chosen microphone that is unplugged; the value is its device id"))
+                    .tag(chosen)
             }
         }
     }

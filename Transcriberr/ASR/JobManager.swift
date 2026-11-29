@@ -67,6 +67,20 @@ final class TranscriptionJobManager: @unchecked Sendable {
     /// with auto-transcribe on, that post-processing waits for THIS job to
     /// consume the source. Returns early when the job is cancelled.
     var waitForAudio: ((UUID) async -> Void)?
+    /// Set by the container: the post-processing a resumed run's Stop never
+    /// ran, started once the run has read the file.
+    var finishPostProcessing: ((UUID) -> Void)?
+    var markPostProcessPending: ((UUID) -> Void)?
+    /// The refinement a resumed run would have had after it, if any.
+    var followUpForResumed: ((Recording, TranscriptionRunner.Params) -> TranscriptionRunner.Params?)?
+
+    /// A resumed run is a meeting's first draft (its Stop queued Super after
+    /// it): not a refinement itself, nothing finished yet, a meeting file.
+    nonisolated static func resumedDraftWantsRefinement(audioPath: String, keepVisibleUntilDone: Bool,
+                                                        hasVersions: Bool, backend: BackendFactory.Kind) -> Bool {
+        !keepVisibleUntilDone && !hasVersions && backend != .ensemble
+            && URL(fileURLWithPath: audioPath).lastPathComponent.hasPrefix("meeting_")
+    }
     /// Nothing queued or running — BackendFactory's own text-model idle
     /// release waits for this.
     var isIdle: Bool { queue.isEmpty && currentJob == nil }
@@ -203,6 +217,9 @@ final class TranscriptionJobManager: @unchecked Sendable {
         return mc
     }
 
+    /// Versions kept for a transcript a run is about to replace.
+    static let beforeRefineEngineId = "manual-before-run"
+
     private static let runningKey = "jobs.runningRecordingId"
     private static let retriedKey = "jobs.retriedRecordingId"
 
@@ -254,7 +271,17 @@ final class TranscriptionJobManager: @unchecked Sendable {
                 continue
             }
             AppLog.info("job", "resuming interrupted run recording=\(recording.id.uuidString) backend=\(backend.rawValue)")
-            enqueue(recording, params: TranscriptionRunner.Params(
+            // Its Stop's echo rebuild and compression waited for this run to
+            // read the file, in a closure the quit took away.
+            // Values, not the model: it can be deleted before this fires.
+            var consumed: (() -> Void)?
+            if let finish = finishPostProcessing, recording.folder?.isDictation != true,
+               Self.needsPostProcessing(audioPath: recording.audioPath) {
+                let id = recording.id
+                consumed = { finish(id) }
+                if let mark = markPostProcessPending { mark(id) }
+            }
+            let params = TranscriptionRunner.Params(
                 file: URL(fileURLWithPath: recording.audioPath),
                 backend: backend,
                 languages: Set(task.languages.split(separator: ",").map(String.init)),
@@ -268,8 +295,20 @@ final class TranscriptionJobManager: @unchecked Sendable {
                 // the readable draft. (`modelDirectory` is not persisted: every
                 // enqueue passes nil and the engines self-resolve.)
                 keepVisibleUntilDone: task.keepVisibleUntilDone ?? false
-            ))
+            )
+            // A meeting's draft queued at Stop carried its Super refinement in
+            // memory only: without this a quit during the draft lost it.
+            enqueue(recording, params: params, followUp: followUpForResumed?(recording, params), onSourceConsumed: consumed)
         }
+    }
+
+    /// A recording whose Stop never got to its rebuild and compression: the
+    /// mix is still the WAV the recorder wrote. Only the recorders' own
+    /// files: an imported WAV is never compressed.
+    nonisolated static func needsPostProcessing(audioPath: String) -> Bool {
+        let url = URL(fileURLWithPath: audioPath)
+        let name = url.lastPathComponent
+        return url.pathExtension.lowercased() == "wav" && (name.hasPrefix("Recording_") || name.hasPrefix("meeting_"))
     }
 
     func cancel(_ recordingId: UUID) {
@@ -489,6 +528,10 @@ final class TranscriptionJobManager: @unchecked Sendable {
                         continue
                     }
                     if !wipedOldTranscript {
+                        // Edits made while the model loaded are newer than
+                        // the rescue snapshot taken at the start.
+                        try? repository.snapshotVersion(of: recording, engineId: Self.beforeRefineEngineId,
+                                                        engineLabel: String(localized: "Before this run"))
                         try? repository.clearSegments(of: recording)
                         wipedOldTranscript = true
                         // The old run's disputes describe the text just wiped.
@@ -579,6 +622,12 @@ final class TranscriptionJobManager: @unchecked Sendable {
                                 Segment(startSeconds: raw.startSeconds, endSeconds: raw.endSeconds, text: raw.text,
                                         speaker: raw.speakerKey, speakerName: raw.speakerName) }
                         do {
+                            // The draft stays open for editing while Super
+                            // runs, and its start-of-run snapshot predates
+                            // those edits: keep them as a version first
+                            // (a no-op for an untouched draft).
+                            try repository.snapshotVersion(of: recording, engineId: Self.beforeRefineEngineId,
+                                                           engineLabel: String(localized: "Draft, before Super"))
                             try repository.clearSegments(of: recording)
                             try repository.appendSegments(segs, to: recording)
                             allSegments = segs

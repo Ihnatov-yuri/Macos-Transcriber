@@ -52,6 +52,10 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         var sysFile: AVAudioFile?
         var paused = false
         var framesSeen: Int64 = 0
+        /// A write already failed (and was reported) this session.
+        var writeFailed = false
+        /// Recording time of the last sidecar checkpoint.
+        var lastCheckpoint = 0.0
         var lastPublishMs: Int64 = 0
         /// Channel count the system tap was created with — chosen per
         /// session so it never equals the microphone's (see
@@ -276,7 +280,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             // referenced them) and never cleaned up by anything.
             if let partial = fileURL {
                 let base = partial.deletingPathExtension()
-                for suffix in ["wav", "mic.wav", "sys.wav"] {
+                for suffix in ["wav", "mic.wav", "sys.wav", "me.json", "mute.json"] {
                     try? FileManager.default.removeItem(
                         at: base.appendingPathExtension(suffix))
                 }
@@ -524,6 +528,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         stallWatch = Task { @MainActor [weak self] in
             var last: Int64 = -1
             var state = StallState()
+            var toldStalled = false
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, !Task.isCancelled, self.isRunning, self.interruption == nil else { return }
@@ -541,6 +546,13 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
                 if !rebuild, self.coolDownJustEnded() {
                     self.handleDeviceChange()
                     continue
+                }
+                if state.gaveUp, !toldStalled {
+                    toldStalled = true
+                    AppLog.error("meeting", "no audio and \(Self.maxStallRebuilds) rebuilds spent — telling the user")
+                    self.onMicMoved?(String(localized: "The meeting audio stopped arriving and could not be restarted. Stop the recording to keep what was captured."))
+                } else if !state.gaveUp {
+                    toldStalled = false
                 }
                 if rebuild {
                     AppLog.warn("meeting", "no audio for \(state.everDelivered && frames == 0 ? Self.rebuiltGraceSeconds : Self.stallSeconds) s with the device still there — rebuilding the capture (\(state.rebuilds) of \(Self.maxStallRebuilds))")
@@ -565,7 +577,15 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         var rebuilds = 0
         /// Audio has arrived at some point in this recording.
         var everDelivered = false
+        /// Ticks with audio since the last stall.
+        var healthy = 0
+        /// Stalled with no rebuild left.
+        var gaveUp = false
     }
+
+    /// Audio flowing this long earns the rebuild budget back: three
+    /// unrelated stalls across a long meeting must not use it up.
+    static let healthySeconds = 60
 
     /// How long a rebuilt graph may stay silent before it is rebuilt again.
     /// Longer than `stallSeconds`: a device still coming up needs a moment.
@@ -576,14 +596,21 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
     nonisolated static func stallStep(frames: Int64, last: Int64, paused: Bool,
                                       state: inout StallState) -> Bool {
         if paused { state.still = 0; return false }
-        if frames > max(last, 0) { state.armed = true; state.everDelivered = true; state.still = 0; return false }
+        if frames > max(last, 0) {
+            state.armed = true; state.everDelivered = true; state.still = 0; state.gaveUp = false
+            state.healthy += 1
+            if state.healthy >= healthySeconds { state.rebuilds = 0 }
+            return false
+        }
         // Not armed, but audio has flowed before: a rebuilt graph that never
         // delivers. It used to be waited on for ever, the screen showing a
         // recording over files that had stopped growing.
         guard state.armed || state.everDelivered else { return false }
         state.still += 1
         let patience = state.armed ? stallSeconds : rebuiltGraceSeconds
-        guard state.still >= patience, state.rebuilds < maxStallRebuilds else { return false }
+        state.healthy = 0
+        guard state.still >= patience else { return false }
+        guard state.rebuilds < maxStallRebuilds else { state.gaveUp = true; return false }
         state.rebuilds += 1
         state.still = 0
         state.armed = false
@@ -941,6 +968,8 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             io.sysFile = sFile
             io.paused = false
             io.framesSeen = 0
+            io.writeFailed = false
+            io.lastCheckpoint = 0
             io.lastPublishMs = 0
             io.tapChannels = tapChannels
             io.warnedPositionalFallback = false
@@ -1285,6 +1314,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         updateMeTimeline(micRMS: micRMS, tapRMS: tapRMS,
                          t: Double(io.framesSeen) / io.nativeRate)
         updateMuteLog(t: Double(io.framesSeen) / io.nativeRate)
+        checkpointSidecars(t: Double(io.framesSeen) / io.nativeRate)
 
         // Duck the mic while the far side is talking and the mic is just
         // hearing the speakers. Fully open when the user speaks or the far
@@ -1369,7 +1399,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             return
         }
         if outBuf.frameLength > 0 {
-            try? audioFile.write(from: outBuf)
+            write(outBuf, to: audioFile)
             if let p = outBuf.floatChannelData?[0] {
                 appendToChunkBuffer(Array(UnsafeBufferPointer(start: p, count: Int(outBuf.frameLength))))
             }
@@ -1391,6 +1421,32 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             io.offIntervals.append([open, t])
             io.offOpenAt = nil
         }
+    }
+
+    static let checkpointSeconds = 10.0
+
+    /// `.mute.json` and `.me.json` as they stand, every few seconds: written
+    /// only at Stop, a crash lost them, and the recovered recording put the
+    /// muted room speech back into the mix and the transcript.
+    private func checkpointSidecars(t: Double) {
+        guard t - io.lastCheckpoint >= Self.checkpointSeconds, let url = fileURL else { return }
+        io.lastCheckpoint = t
+        if let log = Self.muteSnapshot(muted: io.muteIntervals, off: io.offIntervals,
+                                       muteOpenAt: io.muteOpenAt, offOpenAt: io.offOpenAt, now: t) {
+            MicMute.save(log, forMain: url)
+        }
+        if !io.meIntervals.isEmpty, let data = try? JSONEncoder().encode(io.meIntervals) {
+            try? data.write(to: url.deletingPathExtension().appendingPathExtension("me.json"), options: .atomic)
+        }
+    }
+
+    /// The mute log up to `now`, open stretches closed there; nil when the
+    /// mic was never left out.
+    nonisolated static func muteSnapshot(muted: [[Double]], off: [[Double]], muteOpenAt: Double?,
+                                         offOpenAt: Double?, now: Double) -> MicMuteLog? {
+        let muted = muted + (muteOpenAt.map { [[$0, now]] } ?? [])
+        let off = off + (offOpenAt.map { [[$0, now]] } ?? [])
+        return muted.isEmpty ? nil : MicMuteLog(mode: .follow, muted: muted, off: off)
     }
 
     @MainActor
@@ -1467,7 +1523,20 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         let feed = ConverterInput(once: inBuf, whenDone: .noDataNow)
         var err: NSError?
         let status = converter.convert(to: outBuf, error: &err) { _, outStatus in feed.next(outStatus) }
-        if status != .error, outBuf.frameLength > 0 { try? file.write(from: outBuf) }
+        if status != .error, outBuf.frameLength > 0 { write(outBuf, to: file) }
+    }
+
+    /// Every capture write goes through here: a full disk used to be
+    /// swallowed while the clock carried on. Called on ioQueue.
+    private func write(_ buffer: AVAudioPCMBuffer, to file: AVAudioFile) {
+        do {
+            try file.write(from: buffer)
+        } catch {
+            guard !io.writeFailed else { return }
+            io.writeFailed = true
+            AppLog.error("meeting", "audio write failed: \(error.localizedDescription)")
+            Task { @MainActor [weak self] in self?.onMicMoved?(WavRecorder.writeFailedMessage) }
+        }
     }
 
     private func flushTrackTail(converter: AVAudioConverter?, file: AVAudioFile?) {

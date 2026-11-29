@@ -6,6 +6,8 @@ struct PlayerBar: View {
     var startAt: Double? = nil
     @Environment(AppContainer.self) private var container
 
+    @State private var loadedID: UUID?
+
     var body: some View {
         HStack(spacing: AppMetric.m) {
             TapButton {
@@ -67,13 +69,33 @@ struct PlayerBar: View {
         .padding(.horizontal, AppMetric.sheetPadding)
         .padding(.vertical, 10)
         .background(AppColor.baseDeep)
-        .task(id: recording.id) {
-            container.audioPlayer.load(url: URL(fileURLWithPath: recording.audioPath), startAt: startAt)
+        // The file too, not only the recording: compression after Stop and a
+        // mic-mode rebuild replace it under an open pane.
+        .task(id: audioKey) {
+            guard recording.modelContext != nil, !recording.isDeleted else { return }
+            // Same recording, new file: stay where the user was.
+            let same = loadedID == recording.id
+            let at = same ? container.audioPlayer.currentTime : startAt
+            let wasPlaying = same && container.audioPlayer.isPlaying
+            loadedID = recording.id
+            container.audioPlayer.load(url: URL(fileURLWithPath: recording.audioPath), startAt: at, resumePlaying: wasPlaying)
         }
         // The player is app-wide: closing or deleting the recording, or
         // leaving the Library, would take this bar away while the audio kept
         // playing with nothing on screen able to stop it.
         .onDisappear { container.audioPlayer.pause() }
+    }
+
+    private struct AudioKey: Hashable {
+        let id: UUID
+        let path: String
+        let revision: Int
+    }
+
+    private var audioKey: AudioKey {
+        let live = recording.modelContext != nil && !recording.isDeleted
+        return AudioKey(id: recording.id, path: live ? recording.audioPath : "",
+                        revision: container.audioRevisions[recording.id] ?? 0)
     }
 
     /// 200-bucket peak waveform with split-color rendering (past = accent,

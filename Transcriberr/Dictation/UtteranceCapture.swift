@@ -73,6 +73,9 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
     /// Whether the voice-processing unit currently exists on the engine.
     private var voiceProcessingActive = false
     private var configObserver: NSObjectProtocol?
+    /// A route change mid-session that the capture could not survive:
+    /// nothing more will arrive. What was buffered is still there for `stop()`.
+    var onCaptureLost: (@MainActor () -> Void)?
     /// The audio route changed while idle; the engine's input node still
     /// describes the OLD device format, so the next tap would be refused.
     private var engineStale = false
@@ -239,8 +242,7 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
         do {
             try ExceptionTrap.run { nativeFormat = input.outputFormat(forBus: 0) }
         } catch {
-            AppLog.error("dictation", "post-change format read failed: \(error.localizedDescription)")
-            return
+            return lost("post-change format read failed: \(error.localizedDescription)")
         }
         guard let nativeFormat, nativeFormat.channelCount > 0, nativeFormat.sampleRate > 0,
               let monoFormat = AVAudioFormat(
@@ -248,8 +250,7 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
                   channels: 1, interleaved: false),
               let converter = AVAudioConverter(from: monoFormat, to: targetFormat)
         else {
-            AppLog.error("dictation", "no usable input format after configuration change")
-            return
+            return lost("no usable input format after configuration change")
         }
         converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Normal
         converter.sampleRateConverterQuality = AVAudioQuality.high.rawValue
@@ -269,18 +270,23 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
                 }
             }
         } catch {
-            AppLog.error("dictation", "tap reinstall failed: \(error.localizedDescription)")
-            return
+            return lost("tap reinstall failed: \(error.localizedDescription)")
         }
         var startError: Error?
         try? ExceptionTrap.run {
             do { try self.engine.start() } catch { startError = error }
         }
         if let startError {
-            AppLog.error("dictation", "engine restart failed: \(startError.localizedDescription)")
+            lost("engine restart failed: \(startError.localizedDescription)")
         } else {
             AppLog.info("dictation", "capture resumed at \(Int(nativeFormat.sampleRate)) Hz, \(nativeFormat.channelCount) ch")
         }
+    }
+
+    @MainActor
+    private func lost(_ reason: String) {
+        AppLog.error("dictation", reason)
+        onCaptureLost?()
     }
 
     @MainActor

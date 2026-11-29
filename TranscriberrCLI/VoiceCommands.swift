@@ -23,6 +23,8 @@ func cmdVoice(_ args: [String]) async -> Int32 {
         return 0
 
     case "enroll":
+        // "--out" with its path forgotten would save over the live print.
+        if args.contains("--out"), opt("--out") == nil { print("[voice] --out needs a path"); return 64 }
         guard args.count > 1 else { print("usage: voice enroll <audio> [--me <meeting.m4a>] [--out <print.json>]"); return 64 }
         do {
             var samples: [Float]
@@ -138,6 +140,7 @@ func cmdVoice(_ args: [String]) async -> Int32 {
         }
 
     case "bench":
+        guard args.count > 1 else { print("usage: voice bench <folder>"); return 64 }
         return await cmdVoiceBench(args[1])
     default:
         print("usage: voice enroll|score|show …")

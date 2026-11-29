@@ -45,6 +45,14 @@ final class DetailModel {
             await tracker.waitUntilSettled(id)
             await tracker.markPending(id)
             await tracker.markBusy(id)
+            // Read after the wait: the post-stop compression it waited for
+            // may have moved the recording to another file.
+            guard Self.isLive(recording) else {
+                await tracker.markIdle(id)
+                isApplyingMic = false
+                return
+            }
+            let main = URL(fileURLWithPath: recording.audioPath)
             let rebuilt = await MeetingMixRebuilder.rebuildMix(mainURL: main) ?? main
             // A failed rebuild leaves the old .m4a: encoding it again would only lose quality.
             let final = rebuilt.pathExtension == "wav"
@@ -52,6 +60,7 @@ final class DetailModel {
                 : rebuilt
             if final != main { try? container.repository.updateAudioPath(final, for: recording) }
             await tracker.markIdle(id)
+            container.audioRevisions[id, default: 0] += 1
             isApplyingMic = false
             // The rebuild takes tens of seconds and nothing stops a delete
             // meanwhile: a run would write to the deleted recording.

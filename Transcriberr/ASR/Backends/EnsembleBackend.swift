@@ -118,12 +118,21 @@ actor EnsembleBackend: ASRBackend {
         kindB = b
         AppLog.info("ensemble", "loading \(a.rawValue) + \(b.rawValue)")
         let gen = generation
+        // A load whose run was cancelled can finish after the next run's
+        // load: it must not put its engines (picked for another language)
+        // back over the newer ones.
+        loadToken &+= 1
+        let token = loadToken
 
         let ea = factory.backend(for: a)
         try await ea.load(modelPath: nil)
+        // A cancelled run's load stops loading engines nobody waits for.
+        try Task.checkCancellation()
         let eb = factory.backend(for: b)
         try await eb.load(modelPath: nil)
+        try Task.checkCancellation()
         try checkNotReleased(since: gen)
+        guard token == loadToken else { return }
         engineA = ea
         engineB = eb
 
@@ -137,6 +146,7 @@ actor EnsembleBackend: ASRBackend {
         }
         let arbReady = await arb.isReady
         try checkNotReleased(since: gen)
+        guard token == loadToken else { return }
         arbiter = arbReady ? arb : nil
         if arbiter == nil {
             AppLog.warn("ensemble", "text-model arbiter unavailable — merge falls back to engine A output")
@@ -149,6 +159,7 @@ actor EnsembleBackend: ASRBackend {
     /// awaits would otherwise finish anyway and set `isReady` on a released
     /// ensemble.
     private var generation = 0
+    private var loadToken = 0
 
     private func checkNotReleased(since gen: Int) throws {
         guard generation == gen else {

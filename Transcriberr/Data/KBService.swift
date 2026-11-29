@@ -104,7 +104,9 @@ struct KBService {
         }
         let scales: [Character: TimeInterval] = ["d": 86_400, "h": 3_600, "m": 60, "w": 604_800]
         if let unit = s.last, let scale = scales[unit],
-           let n = Double(s.dropLast()), n > 0 {
+           let n = Double(s.dropLast()), n > 0,
+           // "infd" and 999999999999999d parse, and trap further on.
+           n.isFinite, n * scale < 1e11 {
             return Date(timeIntervalSinceNow: -n * scale)
         }
         return nil

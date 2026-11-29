@@ -175,11 +175,19 @@ nonisolated struct WhisperModel: Identifiable, Hashable, Sendable {
         id == WhisperUKModel.id ? WhisperUKModel.release.modelDirectory : Self.repoDirectory.appendingPathComponent(id, isDirectory: true)
     }
 
-    /// All three compiled parts on disk. A cancelled download leaves some.
+    /// All three compiled parts on disk, whole. A cancelled download leaves
+    /// some, and a part's folder exists as soon as its first small file
+    /// lands, long before its weights.
     var isDownloaded: Bool {
         if id == WhisperUKModel.id { return WhisperUKModel.release.isInstalled() }
-        return ["MelSpectrogram.mlmodelc", "AudioEncoder.mlmodelc", "TextDecoder.mlmodelc"].allSatisfy {
-            FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+        return Self.isComplete(folder, fileExists: FileManager.default.fileExists(atPath:))
+    }
+
+    nonisolated static let partFiles = ["model.mil", "coremldata.bin", "weights/weight.bin"]
+
+    nonisolated static func isComplete(_ folder: URL, fileExists: (String) -> Bool) -> Bool {
+        ["MelSpectrogram.mlmodelc", "AudioEncoder.mlmodelc", "TextDecoder.mlmodelc"].allSatisfy { part in
+            partFiles.allSatisfy { fileExists(folder.appendingPathComponent(part).appendingPathComponent($0).path) }
         }
     }
 }

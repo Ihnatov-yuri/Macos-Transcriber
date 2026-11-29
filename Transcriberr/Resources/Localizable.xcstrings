@@ -4368,6 +4368,22 @@
         }
       }
     },
+    "A recording is in progress": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Триває запис"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er loopt een opname"
+          }
+        }
+      }
+    },
     "A recording is in progress. Stop it, then update.": {
       "localizations": {
         "uk": {
@@ -6230,6 +6246,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vóór terugzetten"
+          }
+        }
+      }
+    },
+    "Before this run": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед цим запуском"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vóór deze transcriptie"
           }
         }
       }
@@ -9119,6 +9151,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloaden… %lld%%"
+          }
+        }
+      }
+    },
+    "Draft, before Super": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чернетка, перед Super"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concept, vóór Super"
           }
         }
       }
@@ -12520,6 +12568,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewaar origineel"
+          }
+        }
+      }
+    },
+    "Keep Recording": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продовжити запис"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blijf opnemen"
           }
         }
       }
@@ -17334,6 +17398,22 @@
         }
       }
     },
+    "Only %@ free on this Mac. A meeting takes about 0.7 GB an hour.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На цьому Mac вільно лише %@. Зустріч займає близько 0,7 ГБ на годину."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog maar %@ vrij op deze Mac. Een vergadering neemt ongeveer 0,7 GB per uur in beslag."
+          }
+        }
+      }
+    },
     "Only This Line": {
       "localizations": {
         "uk": {
@@ -17897,6 +17977,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parakeet v3/v2/UK worden gedownload bij het eerste gebruik (~0,6-1 GB elk) en bewaard in Application Support."
+          }
+        }
+      }
+    },
+    "Part of this dictation was not recognised": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Частину цього диктування не розпізнано"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een deel van dit dictaat is niet herkend"
           }
         }
       }
@@ -18602,13 +18698,13 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Усе одно вийти"
+            "value": "Все одно вийти"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop toch"
+            "value": "Toch afsluiten"
           }
         }
       }
@@ -18625,6 +18721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop Transcriberr"
+          }
+        }
+      }
+    },
+    "Quitting now ends it. Stop and Quit saves it to the Library first.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Якщо вийти зараз, запис обірветься. «Зупинити й вийти» спершу збереже його в Бібліотеці."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als je nu stopt, eindigt de opname. ‘Stop en sluit af’ bewaart hem eerst in de Bibliotheek."
           }
         }
       }
@@ -20453,6 +20565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hervatten mislukt: %@"
+          }
+        }
+      }
+    },
+    "Resume failed: %@. What was recorded is in the Library.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося продовжити: %@. Те, що записано, є в Бібліотеці."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hervatten mislukt: %@. Wat is opgenomen staat in de Bibliotheek."
           }
         }
       }
@@ -22781,6 +22909,22 @@
         }
       }
     },
+    "Still saving the recording": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запис ще зберігається"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opname wordt nog bewaard"
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "uk": {
@@ -22889,6 +23033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop dicteren en voeg in"
+          }
+        }
+      }
+    },
+    "Stop and Quit": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зупинити й вийти"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop en sluit af"
           }
         }
       }
@@ -23895,6 +24055,22 @@
         }
       }
     },
+    "The audio can no longer be written to disk. Free some space: what was recorded so far is kept.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук більше не вдається записати на диск. Звільніть місце: усе, що вже записано, збережено."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het geluid kan niet meer naar de schijf worden geschreven. Maak ruimte vrij: wat al is opgenomen, blijft bewaard."
+          }
+        }
+      }
+    },
     "The audio device changed its sample rate, so the meeting recording stopped. Press Stop to keep what was recorded.": {
       "localizations": {
         "uk": {
@@ -23907,6 +24083,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Het geluidsapparaat veranderde van samplefrequentie, dus de vergaderopname is gestopt. Klik op Stop om te bewaren wat is opgenomen."
+          }
+        }
+      }
+    },
+    "The audio file is missing, so nothing was exported. Export without audio to keep the transcript.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудіофайлу немає, тож нічого не експортовано. Експортуйте без звуку, щоб зберегти транскрипт."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het geluidsbestand ontbreekt, dus er is niets geëxporteerd. Exporteer zonder geluid om het transcript te bewaren."
           }
         }
       }
@@ -24265,18 +24457,34 @@
         }
       }
     },
-    "The merged recording was deleted before its transcript was copied.": {
+    "The meeting audio stopped arriving and could not be restarted. Stop the recording to keep what was captured.": {
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Об’єднаний запис видалено до того, як скопійовано його транскрипт."
+            "value": "Звук зустрічі перестав надходити, і його не вдалося перезапустити. Зупиніть запис, щоб зберегти те, що вже записано."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De samengevoegde opname is verwijderd voordat het transcript was gekopieerd."
+            "value": "Het geluid van de vergadering kwam niet meer binnen en kon niet opnieuw worden gestart. Stop de opname om te bewaren wat er is opgenomen."
+          }
+        }
+      }
+    },
+    "The merged recording was deleted while its audio was being compressed.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Об’єднаний запис видалено, поки стискався його звук."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De samengevoegde opname is verwijderd terwijl het geluid werd gecomprimeerd."
           }
         }
       }
@@ -24293,6 +24501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "De microfoon is veranderd en de opname kon niet doorgaan (%@). Druk op Stop om te bewaren wat is opgenomen."
+          }
+        }
+      }
+    },
+    "The microphone changed and recording could not continue (%@). What was recorded is in the Library.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мікрофон змінився, і запис не вдалося продовжити (%@). Те, що записано, є в Бібліотеці."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De microfoon veranderde en de opname kon niet verder (%@). Wat is opgenomen staat in de Bibliotheek."
           }
         }
       }
@@ -24357,6 +24581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "De microfoon is losgekoppeld. De opname gaat door met “%@”."
+          }
+        }
+      }
+    },
+    "The microphone was lost, so the dictation ended there": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мікрофон зник, тож диктування на цьому закінчилося"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De microfoon viel weg, dus het dicteren stopte daar"
           }
         }
       }
@@ -24582,6 +24822,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "De opname veranderde tijdens het splitsen (misschien loopt er nog een transcriptie) — probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "The recording could not be saved": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося зберегти запис"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opname kon niet worden bewaard"
           }
         }
       }
@@ -25907,6 +26163,22 @@
         }
       }
     },
+    "Transcriberr quits by itself once the recording is saved. Quitting now may lose its end.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcriberr закриється сам, щойно запис збережеться. Якщо вийти зараз, кінець запису може загубитися."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcriberr sluit vanzelf af zodra de opname is bewaard. Als je nu afsluit, kan het einde verloren gaan."
+          }
+        }
+      }
+    },
     "Transcriberr quits to update, and the transcription starts again after it reopens.": {
       "localizations": {
         "uk": {
@@ -26898,6 +27170,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stemmen om te bevestigen"
+          }
+        }
+      }
+    },
+    "Wait": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зачекати"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht"
           }
         }
       }
@@ -27914,6 +28202,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eigen"
+          }
+        }
+      }
+    },
+    "[Not recognised: transcribe this recording again]": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Не розпізнано: транскрибуйте цей запис ще раз]"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Niet herkend: schrijf deze opname opnieuw uit]"
           }
         }
       }

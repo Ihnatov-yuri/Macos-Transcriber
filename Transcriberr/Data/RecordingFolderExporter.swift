@@ -76,6 +76,13 @@ enum RecordingFolderExporter {
     private static func prepare(_ recording: Recording, presets: PresetStore, to parent: URL,
                                 includeAudio: Bool, now: Date) throws -> Plan {
         let fm = FileManager.default
+        // "With audio" must never succeed without it: the folder is taken
+        // for an archive, and the recording may be deleted afterwards.
+        // Checked before anything is created.
+        if includeAudio, !fm.fileExists(atPath: recording.audioPath) {
+            throw NSError(domain: "Export", code: -2, userInfo: [NSLocalizedDescriptionKey: String(
+                localized: "The audio file is missing, so nothing was exported. Export without audio to keep the transcript.")])
+        }
         let date = Date(timeIntervalSince1970: Double(recording.createdAtMillis) / 1000)
         let base = safe("\(recording.title) (\(dayFormatter.string(from: date)))")
         var root = parent.appendingPathComponent(base, isDirectory: true)

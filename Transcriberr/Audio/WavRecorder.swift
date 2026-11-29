@@ -62,6 +62,7 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         var chunkBuffer: [Float] = []
         var totalSamplesWritten: Int = 0
         var inputFormat: AVAudioFormat?
+        var writeFailed = false
         /// Pending native-rate input buffers waiting to be resampled. The
         /// converter pulls from here; we return `.noDataNow` when it's empty
         /// so the converter keeps its filter state ALIVE across taps
@@ -113,6 +114,16 @@ nonisolated final class WavRecorder: @unchecked Sendable {
     /// (`WavRepair`) must not run while this is true.
     var isCapturing: Bool { starting.withLock { $0 } || openFileURL != nil }
 
+    /// Capture cannot carry on (the mic went away and no restart worked).
+    /// What was recorded is still saved by `stop()`.
+    @ObservationIgnored @MainActor var onFailed: ((String) -> Void)?
+    /// The first failed write of a session: usually a full disk.
+    @ObservationIgnored @MainActor var onWriteFailed: ((String) -> Void)?
+
+    static var writeFailedMessage: String {
+        String(localized: "The audio can no longer be written to disk. Free some space: what was recorded so far is kept.")
+    }
+
     /// Nonisolated on purpose: voice-processing setup and `engine.start()`
     /// block for up to seconds and must not sit on the main thread. The
     /// price is that this body runs on the cooperative pool — so every
@@ -126,8 +137,11 @@ nonisolated final class WavRecorder: @unchecked Sendable {
     @concurrent
     func start() async throws {
         let alreadyRecording = await MainActor.run { () -> Bool in
-            if case .recording = state { return true }
-            return false
+            // Paused too: a second file would replace the open one.
+            switch state {
+            case .recording, .paused: return true
+            default: return false
+            }
         }
         if alreadyRecording { return }
         // Double-tap raced past the state check: one claim wins.
@@ -176,6 +190,7 @@ nonisolated final class WavRecorder: @unchecked Sendable {
             io.chunkBuffer.removeAll(keepingCapacity: true)
             io.pendingInputs.removeAll(keepingCapacity: true)
             io.totalSamplesWritten = 0
+            io.writeFailed = false
         }
 
         // ── Engine + tap. Every AVAudioEngine touch below is wrapped in
@@ -429,7 +444,10 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         func fail(_ reason: String) {
             AppLog.error("recorder", reason)
             // Stop still salvages the file from a failed state (`openFileURL`).
-            state = .failed(reason: String(localized: "The microphone changed and recording could not continue (\(reason)). Press Stop to keep what was recorded."))
+            let message = String(localized: "The microphone changed and recording could not continue (\(reason)). Press Stop to keep what was recorded.")
+            state = .failed(reason: message)
+            // The Record screen stops and saves by itself on this.
+            onFailed?(String(localized: "The microphone changed and recording could not continue (\(reason)). What was recorded is in the Library."))
         }
 
         let input = engine.inputNode
@@ -506,6 +524,7 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         }
         if let startError {
             state = .failed(reason: String(localized: "Resume failed: \(startError.localizedDescription)"))
+            onFailed?(String(localized: "Resume failed: \(startError.localizedDescription). What was recorded is in the Library."))
         } else {
             state = .recording(file: file)
             // The ticker stopped itself on pause — bring it back.
@@ -700,7 +719,11 @@ nonisolated final class WavRecorder: @unchecked Sendable {
             do {
                 try audioFile.write(from: outBuf)
             } catch {
-                AppLog.error("recorder", "audioFile.write failed: \(error.localizedDescription)")
+                if !io.writeFailed {
+                    io.writeFailed = true
+                    AppLog.error("recorder", "audioFile.write failed: \(error.localizedDescription)")
+                    Task { @MainActor [weak self] in self?.onWriteFailed?(Self.writeFailedMessage) }
+                }
                 return
             }
 

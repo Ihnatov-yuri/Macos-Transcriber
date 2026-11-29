@@ -51,7 +51,7 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
 
     /// `startAt` puts the playhead on a line once the file is open (the
     /// person page opens a meeting where they speak).
-    func load(url: URL, startAt: Double? = nil) {
+    func load(url: URL, startAt: Double? = nil, resumePlaying: Bool = false) {
         teardown()
         waveform = []
         // Fresh item, fresh state. Without this, switching recordings kept
@@ -110,6 +110,9 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
                 // Unless the user already played or clicked a line meanwhile.
                 if self.seekGeneration == generationAtLoad, !self.isPlaying { self.seek(to: startAt) }
             }
+            // The same recording's file was replaced while it played: carry
+            // on from where it was, after the seek above.
+            if resumePlaying, self.player.map(ObjectIdentifier.init) == loaded, !self.isPlaying { self.play() }
         }
         // Background waveform extraction. The array updates SwiftUI once the
         // peaks are ready — until then the player bar shows the plain track.

@@ -6,6 +6,26 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.10.3
+
+Fixes for things that go wrong at awkward moments.
+
+- Quitting while recording asks first. Stop and Quit saves the recording to the Library before the app closes, and a log out or restart carries on once it is saved.
+- Closing the window during a recording no longer leaves it running with no Stop button: the window opens again with the recording in it.
+- A recording that can no longer continue (the microphone gone, the disk full) says so and keeps what was recorded, instead of showing RECORDING over nothing.
+- Recording warns when this Mac has little free space left.
+- A meeting whose audio stops arriving says so once the restarts are used up. Short stalls across a long meeting no longer use them up.
+- What you left out of a meeting with mute or Mic off stays out after a crash: it is saved every few seconds while the meeting records.
+- Quitting in the seconds after Stop no longer leaves a broken audio file. The recording is finished at the next launch, with its Super refinement when it is a meeting.
+- A merged or split recording gets its transcript before its audio is compressed, so a quit in between no longer leaves one without lines.
+- Lines you edit while Super refines a meeting are kept as a version before Super replaces the draft.
+- Cancelling a transcription while its model downloads no longer holds up the next one.
+- A Whisper download that was cut short is downloaded again instead of counting as installed. Two downloads of Whisper UK at once no longer get in each other's way.
+- Export with audio stops and says so when the audio file is missing.
+- The player picks up a recording's new audio file and keeps playing from where you were.
+- A microphone that is unplugged shows as "not connected" in Settings and the menu bar instead of a blank choice.
+- Dictation keeps a passage it could not recognise in its history, says when the microphone was lost, and an earlier dictation finishing late no longer ends the one you are on.
+
 ## 5.10.2
 
 - Splitting or merging a long recording no longer freezes the window while the audio is written.

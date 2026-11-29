@@ -176,21 +176,42 @@ actor WhisperBackend: ASRBackend, DetailedTranscribing {
     /// for a rebuild, and they share this one: actor reentrancy would let
     /// each start its own ~3 GB WhisperKit.
     private var building: Task<Void, Error>?
+    /// The model `building` is for. A run cancelled while its model was
+    /// still downloading leaves that build going, and the next run may want
+    /// another one (Whisper UK vs large-v3): joining it would transcribe
+    /// with the wrong model.
+    private var buildingFor: String?
     /// Bumped by release(). A build that finishes under an older one drops
     /// its pipeline: storing it and setting `isReady` after the release
     /// would bring the released engine back.
     private var generation = 0
 
     private func rebuild() async throws {
-        if let building { return try await building.value }
+        let want = WhisperModel.selected.id
+        if let building {
+            if Self.joins(building: buildingFor, want: want) { return try await building.value }
+            // Another model's build: let it end (one WhisperKit at a time),
+            // then build ours unless someone already did.
+            AppLog.info("whisper", "waiting for the \(buildingFor ?? "?") build to end before loading \(want)")
+            _ = try? await building.value
+            if self.building == building { self.building = nil }
+            // Its run was cancelled meanwhile: no build nobody waits for.
+            try Task.checkCancellation()
+            if isReady, pipe != nil, loadedModel == WhisperModel.selected.id { return }
+            return try await rebuild()
+        }
         let gen = generation
         let task = Task { try await self.buildPipe(generation: gen) }
         building = task
+        buildingFor = want
         // Only clear OUR build: release() may have detached it already and
         // a later load started a new one.
         defer { if building == task { building = nil } }
         try await task.value
     }
+
+    /// A load joins the build under way only when it is for the same model.
+    nonisolated static func joins(building: String?, want: String) -> Bool { building == nil || building == want }
 
     /// Builds a fresh WhisperKit and swaps it in, with no gap where `pipe`
     /// is nil.

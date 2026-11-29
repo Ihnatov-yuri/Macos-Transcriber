@@ -293,7 +293,26 @@ nonisolated struct HFModelRelease: Sendable {
     /// download the current release when nothing is installed.
     @concurrent
     func ensureDownloaded(progress: (@Sendable (Double) -> Void)? = nil) async throws {
-        applyPendingUpdate()
+        if isInstalled(), !hasPendingUpdate() { return }
+        // One install at a time per model: a run fetching it silently and
+        // Download pressed in Models both wrote the same staging folder, and
+        // the second could remove the first one's fresh install. The one
+        // that waits finds it installed.
+        let key = modelDirectory.path
+        try await InstallGate.shared.acquire(key)
+        do {
+            // Inside the gate: a waiting caller must not swap the folder
+            // under an install in progress.
+            applyPendingUpdate()
+            try await install(progress: progress)
+        } catch {
+            await InstallGate.shared.release(key)
+            throw error
+        }
+        await InstallGate.shared.release(key)
+    }
+
+    private func install(progress: (@Sendable (Double) -> Void)?) async throws {
         if isInstalled() { return }
         let m = try await fetchLatest()
         Self.removeFiles(in: stagingDirectory, notListedIn: m)
@@ -313,6 +332,11 @@ nonisolated struct HFModelRelease: Sendable {
 
     /// A complete newer release replaces the current one, unless an engine
     /// in this process already opened the current files.
+    /// A newer release waits to take over (see `applyPendingUpdate`).
+    func hasPendingUpdate() -> Bool {
+        !inUse.withLock({ $0 }) && manifest(at: pendingDirectory) != nil && isInstalled(at: pendingDirectory)
+    }
+
     func applyPendingUpdate() {
         guard !inUse.withLock({ $0 }), let m = manifest(at: pendingDirectory), isInstalled(at: pendingDirectory) else { return }
         let fm = FileManager.default
@@ -395,4 +419,46 @@ nonisolated struct HFModelRelease: Sendable {
 
 nonisolated private extension HFModelRelease.File {
     var key: String { "\(path)|\(size)|\(sha256 ?? "")|\(gitBlob ?? "")" }
+}
+
+/// Serialises model installs that share a folder (see `ensureDownloaded`).
+/// A waiter that is cancelled (Cancel in Models) leaves the queue at once.
+actor InstallGate {
+    static let shared = InstallGate()
+    private var busy: Set<String> = []
+    private var waiters: [String: [(id: Int, cont: CheckedContinuation<Void, Error>)]] = [:]
+    private var nextID = 0
+
+    func acquire(_ key: String) async throws {
+        if busy.insert(key).inserted { return }
+        nextID += 1
+        let id = nextID
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled { cont.resume(throwing: CancellationError()); return }
+                waiters[key, default: []].append((id, cont))
+            }
+        } onCancel: {
+            Task { await self.drop(id, key: key) }
+        }
+    }
+
+    private func drop(_ id: Int, key: String) {
+        guard var queue = waiters[key], let i = queue.firstIndex(where: { $0.id == id }) else { return }
+        let gone = queue.remove(at: i)
+        waiters[key] = queue.isEmpty ? nil : queue
+        gone.cont.resume(throwing: CancellationError())
+    }
+
+    func release(_ key: String) {
+        if var queue = waiters[key], !queue.isEmpty {
+            let next = queue.removeFirst()
+            waiters[key] = queue.isEmpty ? nil : queue
+            next.cont.resume()   // the key stays busy: it passes to `next`
+        } else {
+            busy.remove(key)
+        }
+    }
+
+    func isBusy(_ key: String) -> Bool { busy.contains(key) }
 }

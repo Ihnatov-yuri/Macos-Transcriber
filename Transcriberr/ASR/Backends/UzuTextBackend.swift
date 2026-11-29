@@ -32,7 +32,20 @@ actor UzuTextBackend: ASRBackend, LocalTextBackend {
 
     var isBusy: Bool { get async { await queue.isBusy } }
 
+    /// The load under way: actor reentrancy let two callers (a cancelled
+    /// run's load and the next run's) each start their own multi-GB load.
+    private var loading: Task<Void, Error>?
+
     func load(modelPath: URL?) async throws {
+        if chat != nil { isReady = true; return }
+        if let loading { return try await loading.value }
+        let task = Task { try await self.loadOnce() }
+        loading = task
+        defer { if loading == task { loading = nil } }
+        try await task.value
+    }
+
+    private func loadOnce() async throws {
         if chat != nil { isReady = true; return }
         // Every caller shows this text: say what to do, not which file failed.
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent(ModelCatalog.completeMarker).path) else {

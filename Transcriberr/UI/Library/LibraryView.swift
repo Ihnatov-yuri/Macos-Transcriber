@@ -72,6 +72,11 @@ struct LibraryView: View {
             // A row picked on the left takes the pane; Ask brings the answer back.
             if id != nil { ask.isOpen = false }
         }
+        // Set from outside while the Library shows: a crash-recovery join
+        // moves the open pane to the joined recording.
+        .onChange(of: container.librarySelection) { _, id in
+            if let id, id != selection?.id, let joined = try? container.repository.get(id: id) { selection = joined }
+        }
         // ⌘⌫ from the menu bar: the same confirmation as the row's Delete….
         .onChange(of: container.deleteRecordingRequested) {
             let shown = ask.isOpen ? ask.opened.flatMap { try? container.repository.get(id: $0.id) } : selection
@@ -128,7 +133,7 @@ struct LibraryView: View {
                 .padding(.horizontal, AppMetric.m).padding(.vertical, AppMetric.s)
                 Hairline()
                 DetailView(recording: rec, onClose: { ask.opened = nil }, startAt: opened.at,
-                           isMerging: mergingIDs.contains(rec.id))
+                           isMerging: mergingIDs.contains(rec.id) || container.joiningIDs.contains(rec.id))
                     .id("\(opened.id)-\(opened.at)")
             }
         } else {

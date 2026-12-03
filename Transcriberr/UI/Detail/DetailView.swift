@@ -721,6 +721,7 @@ struct DetailView: View {
     private func organizeRow() -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppMetric.m) {
             folderMenu()
+            if recording.folder?.isDictation != true { archiveButton() }
             TagEditorRow(recording: recording)
         }
     }
@@ -743,6 +744,21 @@ struct DetailView: View {
             get: { m.micLog.effectiveMode == mode },
             set: { _ in m.setMicMode(mode) }
         ))
+    }
+
+    /// Archive: out of "All" and Ask, kept with its folder and tags.
+    private func archiveButton() -> some View {
+        TapButton {
+            if recording.isArchived {
+                _ = try? container.repository.restore([recording])
+            } else if (try? container.repository.archive([recording])) != nil {
+                onClose()
+            }
+        } label: {
+            Text(recording.isArchived ? String(localized: "Restore from Archive", comment: "Detail: bring an archived recording back to the Library")
+                                      : String(localized: "Move to Archive", comment: "Detail: hide a recording in the Archive"))
+                .uiLabel(9, color: AppColor.ink2)
+        }
     }
 
     private func folderMenu() -> some View {

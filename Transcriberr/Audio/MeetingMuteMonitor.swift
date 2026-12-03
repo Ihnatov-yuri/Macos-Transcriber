@@ -87,6 +87,10 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
     /// Where the next scan of an app starts when the last one ran out of
     /// budget: the call may be in a later window than the chat list.
     private var firstWindow: [String: Int] = [:]
+    /// The last scan that found no control, per app: when, and how many
+    /// elements it read. A big tree is an app that is open but not in a
+    /// call (an idle Teams shows its whole chat UI once its tree is on).
+    private var lastMiss: [String: (at: Date, elements: Int)] = [:]
     private var enabledPIDs = Set<pid_t>()
     private var onChange: (@Sendable (Reading?) -> Void)?
 
@@ -106,7 +110,7 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
             }
             self.onChange = onChange
             last = nil; control = nil; lastScan = .distantPast
-            missSeen = [:]; missLines = [:]; loggedFound = false; loggedNoApp = false; firstWindow = [:]
+            missSeen = [:]; missLines = [:]; loggedFound = false; loggedNoApp = false; firstWindow = [:]; lastMiss = [:]
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now(), repeating: Self.pollSeconds, leeway: .milliseconds(200))
             t.setEventHandler { [weak self] in self?.poll() }
@@ -161,13 +165,27 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
         for app in Self.apps {
             guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.id).first else { continue }
             sawApp = true
+            // An open Teams with no call in it is looked at again every
+            // `idleRescanSeconds`, not every scan: walking its tree is the cost.
+            // A Teams that was relaunched (a pid not yet switched on) is never
+            // skipped on the old process's account.
+            if enabledPIDs.contains(running.processIdentifier), let miss = lastMiss[app.id],
+               Self.skipsRescan(app.name, elements: miss.elements, since: Date().timeIntervalSince(miss.at)) { continue }
             let root = AXUIElementCreateApplication(running.processIdentifier)
             AXUIElementSetMessagingTimeout(root, Self.axTimeout)
             // Teams draws its call in a web view, whose tree exists only
-            // once something asks for it.
-            if enabledPIDs.insert(running.processIdentifier).inserted {
+            // once something asks for it. AXManualAccessibility alone did
+            // not do it for Teams: its scans read 38 to 75 elements for
+            // weeks, the call's controls never among them. Switching on
+            // AXEnhancedUserInterface as well gives the whole tree (750
+            // elements, the mute button among them) within two seconds.
+            // Both calls answer with an error code and still take effect.
+            // Asked once per process, and again by every scan that finds
+            // nothing, in case the call opened a web view of its own.
+            let first = enabledPIDs.insert(running.processIdentifier).inserted
+            if first || Self.shouldReassert(afterMissIn: app.name, elements: lastMiss[app.id]?.elements) {
                 AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-                if app.window != nil {
+                if Self.needsEnhancedUserInterface(app.name, browser: app.window != nil) {
                     AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
                 }
             }
@@ -195,6 +213,7 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
                 let found = find(window, depth: 0, meetOnly: meetOnly, nodes: &nodes, near: &near, deadline: deadline)
                 total += nodes
                 if let found, let muted = Self.state(of: found, meetOnly: meetOnly) {
+                    lastMiss[app.id] = nil
                     control = found
                     controlApp = app.name
                     controlMeetOnly = meetOnly
@@ -208,6 +227,9 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
                 }
                 if nodes > Self.maxNodes { stopped = "element limit reached" }
             }
+            // Only a whole read says the tree is big: a scan that ran out of
+            // time in the first window must not hide the call window for 15 s.
+            lastMiss[app.id] = (Date(), Self.treeSize(elements: total, stopped: stopped))
             // Always said, once per kind of miss: with no line at all there
             // is nothing to tell a wording change from an unread window.
             let miss = Self.missLine(app: app.name, windows: windows.count, searched: roots.count, elements: total,
@@ -230,6 +252,35 @@ nonisolated final class MeetingMuteMonitor: @unchecked Sendable {
     }
 
     static let missLinesPerApp = 6
+
+    /// Apps whose call is drawn in a web view that stays empty until
+    /// AXEnhancedUserInterface is on: the browsers, and Teams.
+    static func needsEnhancedUserInterface(_ appName: String, browser: Bool) -> Bool {
+        browser || appName == "Teams"
+    }
+
+    /// What a missed scan tells about the app's tree: its size when the whole
+    /// tree was read, nothing when the scan stopped early.
+    static func treeSize(elements: Int, stopped: String) -> Int {
+        stopped == "whole tree read" ? elements : 0
+    }
+
+    /// A tree this big is exposed: the controls are in it or the app has no call.
+    static let bigTree = 300
+    static let idleRescanSeconds: TimeInterval = 15
+
+    /// A scan that found no control asks Teams again while its tree is still
+    /// small (the switch did not take, or the call opened a web view of its
+    /// own); every scan of the others asks only the first time.
+    static func shouldReassert(afterMissIn appName: String, elements: Int?) -> Bool {
+        appName == "Teams" && (elements ?? 0) < bigTree
+    }
+
+    /// Whether to leave an app out of this scan: Teams, open but with no
+    /// call, after a recent walk of its big tree.
+    static func skipsRescan(_ appName: String, elements: Int, since: TimeInterval) -> Bool {
+        appName == "Teams" && elements >= bigTree && since < idleRescanSeconds
+    }
 
     static func isMiss(browser: Bool, searched: Int) -> Bool { !browser || searched > 0 }
 

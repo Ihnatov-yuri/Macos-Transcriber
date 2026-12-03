@@ -241,6 +241,8 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         let segsA = values(a), segsB = values(b)
         let titleA = a.title, titleB = b.title
         let createdB = b.createdAtMillis
+        // Archived only when both sources were; taken now, as a value.
+        let archivedStamp = a.isArchived && b.isArchived ? a.archivedAtMillis : nil
         let offsetSeconds = Double(sa.count) / AudioDecoder.sampleRate
 
         let dir = FileManager.default
@@ -331,6 +333,9 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         merged.folder = folderID.flatMap { id in
             try? context.fetch(FetchDescriptor<Folder>(predicate: #Predicate { $0.id == id })).first
         }
+        // Archived only when both sources were: one from the Library brings
+        // the result back to the Library.
+        merged.archivedAtMillis = archivedStamp
         do {
             try save(merged)
         } catch {
@@ -637,6 +642,8 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             // be saved as a dangling relationship.
             half.folder = recording.folder.flatMap { $0.modelContext == nil ? nil : $0 }
             half.tags = recording.tags.filter { $0.modelContext != nil }
+            // An archived meeting split in two stays in the Archive.
+            half.archivedAtMillis = recording.archivedAtMillis
             half.runBackend = recording.runBackend
             half.runLanguages = recording.runLanguages
             half.runDiarize = recording.runDiarize
@@ -1646,6 +1653,39 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         recording.folder = folder
         try context.save()
         BackupService.backupRecording(recording)
+    }
+
+    // MARK: - Archive
+
+    /// Moves recordings to the Archive. They keep their folder and tags.
+    /// Dictation history is not archived: it already has its own place.
+    @discardableResult
+    func archive(_ recordings: [Recording], now: Date = Date()) throws -> Int {
+        let stamp = Int64(now.timeIntervalSince1970 * 1000)
+        let todo = recordings.filter { !$0.isArchived && $0.folder?.isDictation != true && !$0.isDeleted }
+        guard !todo.isEmpty else { return 0 }
+        for rec in todo { rec.archivedAtMillis = stamp }
+        try context.save()
+        todo.forEach(BackupService.backupRecording)
+        return todo.count
+    }
+
+    /// Brings recordings back to the Library, into the folder they were in.
+    @discardableResult
+    func restore(_ recordings: [Recording]) throws -> Int {
+        let todo = recordings.filter { $0.isArchived && !$0.isDeleted }
+        guard !todo.isEmpty else { return 0 }
+        for rec in todo { rec.archivedAtMillis = nil }
+        try context.save()
+        todo.forEach(BackupService.backupRecording)
+        return todo.count
+    }
+
+    /// Every recording of a folder to the Archive (the folder stays, empty
+    /// in the Library, and fills the Archive's view of it).
+    @discardableResult
+    func archive(folder: Folder) throws -> Int {
+        try archive(folder.recordings)
     }
 
     // MARK: - Tags

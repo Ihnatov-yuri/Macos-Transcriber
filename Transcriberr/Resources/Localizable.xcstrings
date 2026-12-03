@@ -3056,6 +3056,76 @@
         }
       }
     },
+    "%lld recordings will move.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recording will move."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recordings will move."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи буде переміщено."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записів буде переміщено."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запис буде переміщено."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запису буде переміщено."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname wordt verplaatst."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames worden verplaatst."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld recordings · %lld×. + adds it to your vocabulary; × hides it for good.": {
       "localizations": {
         "uk": {
@@ -5741,6 +5811,55 @@
         }
       }
     },
+    "Archive (%lld)": {
+      "comment": "Folder filter: archived recordings, with their count",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архів (%lld)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archief (%lld)"
+          }
+        }
+      }
+    },
+    "Archive Recordings Before…": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архівувати записи до…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnames van vóór een datum archiveren…"
+          }
+        }
+      }
+    },
+    "Archive recordings before…": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архівувати записи до…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnames van vóór een datum archiveren…"
+          }
+        }
+      }
+    },
     "As spoken": {
       "comment": "Dictation style: no rewrite, the words as said",
       "localizations": {
@@ -6179,6 +6298,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gebalanceerd — splitsen bij pauzes van 10 s"
+          }
+        }
+      }
+    },
+    "Before": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vóór"
           }
         }
       }
@@ -9841,6 +9976,38 @@
         }
       }
     },
+    "Everything in the Library recorded before this day moves to the Archive. Folders and tags are kept, and each recording can be restored.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усе в Бібліотеці, записане до цього дня, переміститься до Архіву. Папки й теги збережуться, а кожен запис можна відновити."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles in de bibliotheek dat vóór deze dag is opgenomen, gaat naar het archief. Mappen en tags blijven behouden en elke opname kan worden hersteld."
+          }
+        }
+      }
+    },
+    "Everything is in the Archive.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усе в Архіві."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles staat in het archief."
+          }
+        }
+      }
+    },
     "Everything, including Super tuning, prompts, voices and API keys": {
       "localizations": {
         "uk": {
@@ -12216,6 +12383,22 @@
         }
       }
     },
+    "Include the Archive": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Враховувати Архів"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archief meenemen"
+          }
+        }
+      }
+    },
     "Injected only when a run's LANG matches — keeps Ukrainian runs free of English terms and vice versa.": {
       "localizations": {
         "uk": {
@@ -12488,6 +12671,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Italiaans"
+          }
+        }
+      }
+    },
+    "Its %lld recordings leave the Library and Ask, and keep their folder and tags. Restore them from the Archive at any time.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld recording leaves the Library and Ask, and keeps its folder and tags. Restore it from the Archive at any time."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld recordings leave the Library and Ask, and keep their folder and tags. Restore them from the Archive at any time."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи зникнуть з Бібліотеки та Запитати, але збережуть папку й теги. Їх можна відновити з Архіву будь-коли."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записів зникнуть з Бібліотеки та Запитати, але збережуть папку й теги. Їх можна відновити з Архіву будь-коли."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запис зникне з Бібліотеки та Запитати, але збереже папку й теги. Його можна відновити з Архіву будь-коли."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запису зникнуть з Бібліотеки та Запитати, але збережуть папку й теги. Їх можна відновити з Архіву будь-коли."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname verdwijnt uit de bibliotheek en Vraag, maar behoudt map en tags. Je kunt de opname altijd herstellen uit het archief."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames verdwijnen uit de bibliotheek en Vraag, maar behouden hun map en tags. Je kunt ze altijd herstellen uit het archief."
+                }
+              }
+            }
           }
         }
       }
@@ -15045,6 +15298,22 @@
         }
       }
     },
+    "Move Folder to Archive…": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити папку до Архіву…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map naar archief verplaatsen…"
+          }
+        }
+      }
+    },
     "Move Transcriberr to Applications to update it from here": {
       "localizations": {
         "uk": {
@@ -15077,6 +15346,23 @@
         }
       }
     },
+    "Move to Archive": {
+      "comment": "Detail: hide a recording in the Archive",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити до Архіву"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naar archief verplaatsen"
+          }
+        }
+      }
+    },
     "Move to Folder…": {
       "localizations": {
         "uk": {
@@ -15105,6 +15391,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Omhoog"
+          }
+        }
+      }
+    },
+    "Move “%@” to the Archive?": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити «%@» до Архіву?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ naar het archief verplaatsen?"
           }
         }
       }
@@ -16764,6 +17066,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog in geen opname gehoord."
+          }
+        }
+      }
+    },
+    "Not in a folder (%lld)": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не в папці (%lld)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet in een map (%lld)"
           }
         }
       }
@@ -20517,6 +20835,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Herstel standaardwaarden"
+          }
+        }
+      }
+    },
+    "Restore from Archive": {
+      "comment": "Detail: bring an archived recording back to the Library",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відновити з Архіву"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herstellen uit archief"
           }
         }
       }
@@ -26529,6 +26864,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Onbekend sjabloon %@"
+          }
+        }
+      }
+    },
+    "Untick a folder to keep it in the Library.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зніміть позначку з папки, щоб залишити її в Бібліотеці."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal het vinkje bij een map weg om die in de bibliotheek te houden."
           }
         }
       }

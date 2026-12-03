@@ -49,6 +49,12 @@ final class Recording {
     var disputesJSON: String?
     /// JSON MeetingContext: the calendar invite the latest run used.
     var meetingContextJSON: String?
+    /// When the recording was moved to the Archive (nil = in the Library).
+    /// A flag, not a folder: the recording keeps its folder and tags, so
+    /// restoring it puts it back where it was. Archived recordings stay out
+    /// of "All", the folder chips, Ask and the CLI/MCP unless asked for.
+    var archivedAtMillis: Int64?
+    var isArchived: Bool { archivedAtMillis != nil }
 
     @Relationship(deleteRule: .cascade, inverse: \Segment.recording)
     var segments: [Segment] = []

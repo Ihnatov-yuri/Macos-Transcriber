@@ -9,13 +9,13 @@ func kbUsage() {
     transcriberrcli kb — query the Transcriberr knowledge base (read-only)
 
     USAGE
-      transcriberrcli kb list    [--folder NAME] [--tag NAME] [--since ISO8601|7d|24h] [--limit N] [--json]
-      transcriberrcli kb search  <query> [--limit N] [--json]
+      transcriberrcli kb list    [--folder NAME] [--tag NAME] [--since ISO8601|7d|24h] [--limit N] [--include-archive] [--json]
+      transcriberrcli kb search  <query> [--limit N] [--include-archive] [--json]
       transcriberrcli kb get     <id|prefix> [--format json|md|txt] [--from SECS] [--to SECS] [--offset N] [--limit N]
       transcriberrcli kb outputs <id|prefix> [--preset ID] [--json]
-      transcriberrcli kb folders [--json]
-      transcriberrcli kb tags    [--json]
-      transcriberrcli kb stats   [--json]
+      transcriberrcli kb folders [--include-archive] [--json]
+      transcriberrcli kb tags    [--include-archive] [--json]
+      transcriberrcli kb stats   [--include-archive] [--json]
 
     GLOBAL
       --store PATH   read a specific .store file (default:
@@ -113,7 +113,8 @@ func cmdKB(_ raw: [String]) -> Int32 {
             let rows = try kb.list(folder: parsed.options["folder"],
                                    tag: parsed.options["tag"],
                                    since: since,
-                                   limit: parsed.int("limit", default: 25))
+                                   limit: parsed.int("limit", default: 25),
+                                   includeArchived: parsed.flags.contains("include-archive"))
             print(parsed.json ? try KBJSON.envelope("recordings", rows)
                               : KBRender.markdownList(rows))
 
@@ -121,7 +122,8 @@ func cmdKB(_ raw: [String]) -> Int32 {
             // Unquoted words are one query, not "first word only".
             guard !rest.isEmpty else { kbUsage(); return 64 }
             let query = rest.joined(separator: " ")
-            let hits = try kb.search(query, limit: parsed.int("limit", default: 20))
+            let hits = try kb.search(query, limit: parsed.int("limit", default: 20),
+                                    includeArchived: parsed.flags.contains("include-archive"))
             print(parsed.json ? try KBJSON.envelope("hits", hits)
                               : KBRender.markdown(hits, query: query))
 
@@ -146,17 +148,17 @@ func cmdKB(_ raw: [String]) -> Int32 {
                               : KBRender.markdown(docs))
 
         case "folders":
-            let folders = try kb.folders()
+            let folders = try kb.folders(includeArchived: parsed.flags.contains("include-archive"))
             print(parsed.json ? try KBJSON.envelope("folders", folders)
                               : KBRender.markdown(folders: folders, tags: []))
 
         case "tags":
-            let tags = try kb.tags()
+            let tags = try kb.tags(includeArchived: parsed.flags.contains("include-archive"))
             print(parsed.json ? try KBJSON.envelope("tags", tags)
                               : KBRender.markdown(folders: [], tags: tags))
 
         case "stats":
-            let stats = try kb.stats()
+            let stats = try kb.stats(includeArchived: parsed.flags.contains("include-archive"))
             print(parsed.json ? try KBJSON.envelope("stats", stats)
                               : KBRender.markdown(stats))
 

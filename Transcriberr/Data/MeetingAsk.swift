@@ -90,10 +90,11 @@ nonisolated enum MeetingAsk {
 
     /// Every transcript line of the library. Dictation history is left out:
     /// it is what the user typed by voice, not what was said in a meeting.
-    static func lines(context: ModelContext) throws -> [Line] {
+    /// So is the Archive, unless asked for.
+    static func lines(context: ModelContext, includeArchived: Bool = false) throws -> [Line] {
         let recordings = try context.fetch(FetchDescriptor<Recording>())
         var out: [Line] = []
-        for r in recordings where r.folder?.isDictation != true {
+        for r in recordings where r.folder?.isDictation != true && (includeArchived || !r.isArchived) {
             let date = Date(timeIntervalSince1970: TimeInterval(r.createdAtMillis) / 1000)
             for s in r.segments {
                 let who = s.speaker.map { SpeakerLabel.english(s.speakerName, key: $0) } ?? s.speakerName

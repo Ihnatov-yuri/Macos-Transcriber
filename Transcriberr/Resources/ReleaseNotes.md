@@ -6,6 +6,19 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.11.0
+
+An Archive for recordings you no longer work with, such as a past job, and mute following that works in Teams.
+
+- Following the mute in Teams works. Teams hid its call controls from the Accessibility API, so Transcriberr never saw the mute button and kept your microphone in the live captions while you were muted. It now asks Teams to expose them, and finds the button within seconds of a call starting. Teams keeps its controls exposed until you quit it, which costs it a little extra work.
+- Move to Archive, in a recording's menu and on its page, takes it out of All, its folder, Find and Ask. It keeps its folder and tags, and Restore from Archive puts it back where it was.
+- The Archive chip at the end of the folder row lists everything archived. It appears once something is in it.
+- Move Folder to Archive, on a folder's menu, archives all its recordings in one go. The folder stays.
+- Archive Recordings Before…, on the All chip, archives everything older than a day you pick, with the count shown first.
+- Ask leaves the Archive out. Include the Archive, above the question, brings it back.
+- transcriberrcli kb and the MCP server leave the Archive out too; --include-archive (include_archive in MCP) brings it back, and a recording asked for by its id is always found. Archived rows are marked.
+- Backups carry the Archive, so a restore keeps what was archived.
+
 ## 5.10.3
 
 Fixes for things that go wrong at awkward moments.

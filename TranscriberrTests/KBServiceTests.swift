@@ -81,6 +81,32 @@ final class KBServiceTests: XCTestCase {
             try KBService.openReadOnly(at: URL(fileURLWithPath: "/tmp/nope_missing.store")))
     }
 
+    func testArchivedRecordingsAreLeftOutUnlessAskedFor() throws {
+        let repo = RecordingRepository(context: seedContainer!.mainContext)
+        let archived = try XCTUnwrap(try repo.get(id: recID))   // "Standup Meeting": folder Work, tag standup
+        try repo.archive([archived])
+        let kb = try openKB()
+
+        XCTAssertEqual(try kb.list().map(\.title), ["Trip Notes"])
+        XCTAssertEqual(Set(try kb.list(includeArchived: true).map(\.title)), ["Trip Notes", "Standup Meeting"])
+        XCTAssertEqual(try kb.list(includeArchived: true).first { $0.title == "Standup Meeting" }?.archived, true)
+        XCTAssertNil(try kb.list().first?.archived, "Library rows carry no marker")
+
+        XCTAssertTrue(try kb.search("sprint").isEmpty)
+        XCTAssertEqual(try kb.search("sprint", includeArchived: true).count, 1)
+
+        XCTAssertEqual(try kb.folders().first?.count, 0)
+        XCTAssertEqual(try kb.folders(includeArchived: true).first?.count, 1)
+        XCTAssertEqual(try kb.tags().first?.count, 0)
+        XCTAssertEqual(try kb.stats().recordings, 1)
+        XCTAssertEqual(try kb.stats(includeArchived: true).recordings, 2)
+        XCTAssertEqual(try kb.stats().outputs, 0, "the archived recording's summary is not counted")
+        XCTAssertEqual(try kb.stats(includeArchived: true).outputs, 1)
+
+        // Asking for one by its id still works: the caller named it.
+        XCTAssertEqual(try kb.transcript(id: recID.uuidString).recording.title, "Standup Meeting")
+    }
+
     func testListWithFilters() throws {
         let kb = try openKB()
         XCTAssertEqual(try kb.list().count, 2)

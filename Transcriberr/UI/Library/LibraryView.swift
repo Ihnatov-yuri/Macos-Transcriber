@@ -23,6 +23,9 @@ struct LibraryView: View {
     @State private var mergeSourceID: UUID?
     @State private var importError: String?
     @State private var selectedFolderID: UUID?
+    /// The Archive view (see `Recording.archivedAtMillis`).
+    @State private var showArchive = false
+    @State private var archivingBefore = false
     @State private var selectedTagID: UUID?
     /// The debounced query, and the recordings whose TRANSCRIPT matches it.
     ///
@@ -107,6 +110,10 @@ struct LibraryView: View {
         .onChange(of: allTags.map(\.id)) { _, ids in
             if let sel = selectedTagID, !ids.contains(sel) { selectedTagID = nil }
         }
+        .sheet(isPresented: $archivingBefore) {
+            ArchiveBeforeSheet(candidates: LibraryFilter.candidates(all),
+                               onArchive: archive(ids:), onCancel: { archivingBefore = false })
+        }
         .alert("Import failed", isPresented: Binding(
             get: { importError != nil },
             set: { if !$0 { importError = nil } }
@@ -137,9 +144,10 @@ struct LibraryView: View {
                     .id("\(opened.id)-\(opened.at)")
             }
         } else {
-            MeetingAskPane(ask: ask, onSubmit: {
+            MeetingAskPane(ask: ask, hasArchive: all.contains(where: \.isArchived), onSubmit: {
                 ask.ask(store: container.modelContainer, factory: container.backendFactory,
-                        me: TranscriptionRunner.meName(UserDefaults.standard.string(forKey: "ui.myName")))
+                        me: TranscriptionRunner.meName(UserDefaults.standard.string(forKey: "ui.myName")),
+                        includeArchived: UserDefaults.standard.bool(forKey: MeetingAskPane.includeArchiveKey))
             }, onOpen: { source in
                 ask.opened = (source.passage.recordingID, source.passage.start)
             }, onClose: {
@@ -192,7 +200,10 @@ struct LibraryView: View {
                         InkRule()
                         Spacer().frame(height: AppMetric.s)
 
-                        FolderStrip(folders: allFolders, selectedFolderID: $selectedFolderID)
+                        FolderStrip(folders: allFolders, selectedFolderID: $selectedFolderID,
+                                    showArchive: $showArchive,
+                                    archivedCount: all.filter { $0.isArchived && $0.folder?.isDictation != true }.count,
+                                    onArchiveBefore: { archivingBefore = true })
                             .padding(.horizontal, AppMetric.sheetPadding)
                         if !allTags.isEmpty {
                             Spacer().frame(height: 6)
@@ -295,7 +306,7 @@ struct LibraryView: View {
         return VStack(spacing: 0) {
             if rows.isEmpty {
                 Text(!appliedQuery.isEmpty ? String(localized: "No matches for “\(appliedQuery)”")
-                     : (selectedFolderID != nil || selectedTagID != nil) ? String(localized: "Nothing here yet")
+                     : (selectedFolderID != nil || selectedTagID != nil || showArchive) ? String(localized: "Nothing here yet")
                      : String(localized: "No recordings yet · tap + Import"))
                     .uiLabel(10, color: AppColor.ink3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,6 +333,13 @@ struct LibraryView: View {
                     Button("Reveal in Finder") {
                         let url = URL(fileURLWithPath: rec.audioPath)
                         NSWorkspace.shared.activateFileViewerSelecting([url])
+                    }
+                    if rec.folder?.isDictation != true {
+                        if rec.isArchived {
+                            Button("Restore from Archive") { _ = try? container.repository.restore([rec]) }
+                        } else {
+                            Button("Move to Archive") { archive(rec) }
+                        }
                     }
                     Menu("Move to Folder…") {
                         // Dictation history is the dictation's own; filing a
@@ -383,7 +401,8 @@ struct LibraryView: View {
     private func mergeCandidates(for source: Recording) -> [MergeCandidate] {
         let fromDictation = source.folder?.isDictation == true
         return all
-            .filter { $0.id != source.id && ($0.folder?.isDictation != true || fromDictation) }
+            .filter { $0.id != source.id && ($0.folder?.isDictation != true || fromDictation)
+                && (!$0.isArchived || source.isArchived) }
             .map(Self.mergeCandidate)
     }
 
@@ -527,16 +546,9 @@ struct LibraryView: View {
     private var filtered: [Recording] {
         // Folder → tag → search: search always operates within the active
         // folder/tag scope.
-        var rows: [Recording]
-        if let folderID = selectedFolderID {
-            rows = all.filter { $0.folder?.id == folderID }
-        } else {
-            // "All" means recordings: dictation history has its own folder.
-            rows = library
-        }
-        if let tagID = selectedTagID {
-            rows = rows.filter { rec in rec.tags.contains { $0.id == tagID } }
-        }
+        // "All" means recordings: dictation history and the Archive have
+        // their own places (see LibraryFilter).
+        let rows = LibraryFilter.rows(all, folderID: selectedFolderID, showArchive: showArchive, tagID: selectedTagID)
         let q = appliedQuery.lowercased()
         guard !q.isEmpty else { return rows }
         return rows.filter { rec in
@@ -545,14 +557,28 @@ struct LibraryView: View {
         }
     }
 
-    /// Everything except dictation history (see `Folder.isDictation`).
-    private var library: [Recording] {
-        all.filter { $0.folder?.isDictation != true }
+    /// Everything except dictation history (see `Folder.isDictation`) and
+    /// the Archive.
+    private var library: [Recording] { LibraryFilter.library(all) }
+
+    /// Archives a recording; the open pane closes when it was the one shown.
+    private func archive(_ rec: Recording) {
+        if (try? container.repository.archive([rec])) != nil, selection?.id == rec.id { selection = nil }
+    }
+
+    /// The recordings the sheet chose, by id.
+    private func archive(ids: [UUID]) {
+        let chosen = Set(ids)
+        let old = library.filter { chosen.contains($0.id) }
+        if (try? container.repository.archive(old)) != nil, let sel = selection, chosen.contains(sel.id) { selection = nil }
+        archivingBefore = false
     }
 
     private func countSummary() -> String {
         switch library.count {
-        case 0: return String(localized: "No recordings yet. Tap + Import or open the Record tab.")
+        case 0:
+            if !LibraryFilter.archive(all).isEmpty { return String(localized: "Everything is in the Archive.") }
+            return String(localized: "No recordings yet. Tap + Import or open the Record tab.")
         default: return String(localized: "\(library.count) recordings on disk.")
         }
     }
@@ -664,6 +690,8 @@ struct LibraryView: View {
                 rec.folder = folder
             }
             try container.repository.save(rec)
+            // An import is a Library recording: leave the Archive view so it shows.
+            showArchive = false
             selection = rec
         } catch {
             importError = error.localizedDescription

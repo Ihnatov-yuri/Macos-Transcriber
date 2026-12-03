@@ -160,7 +160,8 @@ struct LibraryView: View {
                     .id("\(opened.id)-\(opened.at)")
             }
         } else {
-            MeetingAskPane(ask: ask, hasArchive: all.contains(where: \.isArchived), onSubmit: {
+            MeetingAskPane(ask: ask, hasArchive: all.contains(where: \.isArchived),
+                           exampleFolder: allFolders.filter { !$0.isDictation }.max { $0.recordings.count < $1.recordings.count }?.name, onSubmit: {
                 ask.submit(container: container,
                            includeArchived: UserDefaults.standard.bool(forKey: MeetingAskPane.includeArchiveKey))
             }, onOpen: { source in

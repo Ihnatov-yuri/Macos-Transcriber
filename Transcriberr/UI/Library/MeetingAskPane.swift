@@ -179,6 +179,8 @@ struct MeetingAskPane: View {
     @Bindable var ask: MeetingAskSession
     /// Whether the Archive holds anything: only then is the switch shown.
     var hasArchive = false
+    /// A folder of the Library to use in the filing example (nil: no example).
+    var exampleFolder: String?
     @AppStorage(MeetingAskPane.includeArchiveKey) private var includeArchive = false
     static let includeArchiveKey = "ask.includeArchive"
     var onSubmit: () -> Void
@@ -264,12 +266,7 @@ struct MeetingAskPane: View {
     @ViewBuilder private var content: some View {
         switch ask.phase {
         case .idle:
-            VStack(alignment: .leading, spacing: AppMetric.s) {
-                Text("Ask in English or Ukrainian, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.")
-                Text("Ask also files meetings and changes settings. Try \u{201C}put the missing meetings in Blits\u{201D} or \u{201C}turn off the echo filter\u{201D}. It shows what it would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards.")
-            }
-            .font(AppFont.text(13)).foregroundStyle(AppColor.ink3)
-            .fixedSize(horizontal: false, vertical: true)
+            examples
         case .organizing(let request):
             HStack(spacing: AppMetric.s) {
                 ProgressView().controlSize(.small)
@@ -314,6 +311,53 @@ struct MeetingAskPane: View {
                 .fixedSize(horizontal: false, vertical: true)
         case .answered(let answer):
             answered(answer)
+        }
+    }
+
+    /// What to type: each line fills the field, to edit and send.
+    private var examples: some View {
+        VStack(alignment: .leading, spacing: AppMetric.m) {
+            Text("Ask in English, Ukrainian or Dutch, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.")
+                .font(AppFont.text(13)).foregroundStyle(AppColor.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            exampleGroup(String(localized: "Ask about your meetings"), [
+                String(localized: "What did we decide about pricing?"),
+                String(localized: "Which meetings mentioned the budget?"),
+            ])
+            if let folder = exampleFolder {
+                exampleGroup(String(localized: "File meetings"), [
+                    String(localized: "Put the missing meetings in \(folder)"),
+                ])
+            }
+            exampleGroup(String(localized: "Change a setting"), [
+                String(localized: "Turn off the echo filter"),
+            ])
+            Text("Filing and settings show what they would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards. Meetings in other folders and in the Archive are never moved.")
+                .font(AppFont.text(12)).foregroundStyle(AppColor.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func exampleGroup(_ title: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).uiLabel(11, color: AppColor.ink2)
+            ForEach(lines, id: \.self) { line in
+                TapButton(action: { ask.question = line; focused = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.turn.down.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AppColor.accentOnLight)
+                            .accessibilityHidden(true)
+                        Text("\u{201C}\(line)\u{201D}")
+                            .font(AppFont.text(14)).foregroundStyle(AppColor.ink)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .help("Puts this in the box above. Edit it, then press Ask.")
+                .accessibilityLabel(line)
+            }
         }
     }
 

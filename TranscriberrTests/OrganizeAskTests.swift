@@ -126,6 +126,18 @@ final class OrganizeAskTests: XCTestCase {
         guard case .organize = route("organizing the Blits meetings") else { return XCTFail("a stem still matches") }
     }
 
+    /// The examples the pane offers must do what they say in every interface language.
+    func testTheExamplesInThePaneRouteAsLabelled() {
+        let filing = ["Put the missing meetings in Blits", "Додай відсутні зустрічі в Blits", "Zet de ontbrekende vergaderingen in Blits"]
+        let settings = ["Turn off the echo filter", "Вимкни фільтр луни", "Schakel het echofilter uit"]
+        let questions = ["What did we decide about pricing?", "Which meetings mentioned the budget?",
+                         "Що ми вирішили щодо цін?", "Які зустрічі згадували бюджет?",
+                         "Wat hebben we over de prijzen besloten?", "Welke vergaderingen noemden het budget?"]
+        for text in filing { guard case .organize(let t) = route(text), t.name == "Blits" else { return XCTFail(text) } }
+        for text in settings { XCTAssertEqual(route(text), .settings, text) }
+        for text in questions { XCTAssertEqual(route(text), .question, text) }
+    }
+
     func testAQuestionAboutASettingIsStillWordedAsOne() {
         XCTAssertTrue(OrganizeAsk.mentionsSetting("how do I turn off the echo filter?"))
         XCTAssertFalse(OrganizeAsk.mentionsSetting("what did we decide about pricing?"))

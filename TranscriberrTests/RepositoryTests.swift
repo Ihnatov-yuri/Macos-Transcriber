@@ -403,6 +403,26 @@ final class RepositoryTests: XCTestCase {
         XCTAssertFalse(seen.all.contains(true), "an audio file was written on the main thread")
     }
 
+    /// An archived meeting split in two stays archived; a merge is archived
+    /// only when both sources were.
+    func testSplitAndMergeKeepTheArchive() async throws {
+        let a = try makeRecording(title: "A", seconds: 4, segs: [(0, 1, "a", "ME", "Yuri"), (3, 4, "d", "ME", "Yuri")])
+        let b = try makeRecording(title: "B", seconds: 4, segs: [(0, 1, "b", "ME", "Yuri")])
+        try repo.archive([a])
+        let (first, second) = try await repo.split(a, atSeconds: 2.0)
+        tempFiles += tempFilesForSplitHalf(first) + tempFilesForSplitHalf(second)
+        XCTAssertTrue(first.isArchived && second.isArchived, "both halves stay in the Archive")
+
+        let one = try await repo.merge(first, b)                // b is in the Library
+        tempFiles += tempFilesForSplitHalf(one)
+        XCTAssertFalse(one.isArchived, "one source from the Library brings the result back")
+
+        try repo.archive([b])
+        let both = try await repo.merge(second, b)              // both archived
+        tempFiles += tempFilesForSplitHalf(both)
+        XCTAssertTrue(both.isArchived)
+    }
+
     private final class WriteLog: @unchecked Sendable {
         private let lock = NSLock(); private var onMain: [Bool] = []
         func add(_ v: Bool) { lock.lock(); onMain.append(v); lock.unlock() }

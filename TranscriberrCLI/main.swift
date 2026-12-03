@@ -75,7 +75,7 @@ func usage() {
       transcriberrcli brief <file>         the meeting brief for a transcript
       transcriberrcli gentest              text model smoke test (three concurrent generations)
       transcriberrcli dictstyle <message|letter|bullets|all> <text|@file>  dictation rewrite styles on a draft (local text model)
-      transcriberrcli ask <question>       ask your meetings, on-device (read-only)
+      transcriberrcli ask <question> [--include-archive]  ask your meetings, on-device (read-only)
       transcriberrcli models [download <id>]  the text models: installed or not; download one
       transcriberrcli textbench <calls.jsonl> [model-id]
                                             replay logged text calls on a text model; JSON timing lines
@@ -540,10 +540,10 @@ func cmdVad(_ paths: [String]) async -> Int32 {
 
 /// "Ask your meetings" from the command line: plan, ranked sources, answer.
 @MainActor
-func cmdAsk(_ question: String) async -> Int32 {
+func cmdAsk(_ question: String, includeArchived: Bool = false) async -> Int32 {
     do {
         let service = try KBService.openReadOnly()
-        let lines = try service.meetingLines()
+        let lines = try service.meetingLines(includeArchived: includeArchived)
         let factory = BackendFactory(prompts: PromptStore(), apiKeys: APIKeyStore())
         let t0 = Date()
         let answer = try await MeetingAsk.ask(question, lines: lines,
@@ -1054,8 +1054,10 @@ func main() async -> Int32 {
         guard args.count > 3 else { usage(); return 64 }
         return await cmdDictStyle(style: args[2], text: Array(args.dropFirst(3)).joined(separator: " "))
     case "ask":
-        guard args.count > 2 else { usage(); return 64 }
-        return await cmdAsk(Array(args.dropFirst(2)).joined(separator: " "))
+        let rest = Array(args.dropFirst(2))
+        let words = rest.filter { $0 != "--include-archive" }
+        guard !words.isEmpty else { usage(); return 64 }
+        return await cmdAsk(words.joined(separator: " "), includeArchived: rest.contains("--include-archive"))
     case "textbench":
         guard args.count > 2 else { usage(); return 64 }
         return await cmdTextBench(calls: args[2], modelID: args.count > 3 ? args[3] : nil)

@@ -20,7 +20,7 @@ nonisolated final class MeetingAskSession: @unchecked Sendable {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     @MainActor
-    func ask(store: ModelContainer, factory: BackendFactory, me: String) {
+    func ask(store: ModelContainer, factory: BackendFactory, me: String, includeArchived: Bool = false) {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         task?.cancel()
@@ -30,7 +30,7 @@ nonisolated final class MeetingAskSession: @unchecked Sendable {
             let next: Phase
             do {
                 let lines = try await Task.detached(priority: .userInitiated) {
-                    try MeetingAsk.lines(context: ModelContext(store))
+                    try MeetingAsk.lines(context: ModelContext(store), includeArchived: includeArchived)
                 }.value
                 let answer = try await MeetingAsk.ask(q, lines: lines, me: me, model: model)
                 next = .answered(answer)
@@ -57,6 +57,10 @@ nonisolated final class MeetingAskSession: @unchecked Sendable {
 /// the left, stays what it was and works alongside it.
 struct MeetingAskPane: View {
     @Bindable var ask: MeetingAskSession
+    /// Whether the Archive holds anything: only then is the switch shown.
+    var hasArchive = false
+    @AppStorage(MeetingAskPane.includeArchiveKey) private var includeArchive = false
+    static let includeArchiveKey = "ask.includeArchive"
     var onSubmit: () -> Void
     var onOpen: (MeetingAsk.Source) -> Void
     var onClose: () -> Void
@@ -77,6 +81,11 @@ struct MeetingAskPane: View {
                 VStack(alignment: .leading, spacing: AppMetric.l) {
                     header
                     field
+                    if hasArchive {
+                        Toggle("Include the Archive", isOn: $includeArchive)
+                            .toggleStyle(.checkbox)
+                            .font(AppFont.text(12)).foregroundStyle(AppColor.ink2)
+                    }
                     content
                 }
                 .padding(AppMetric.xl)

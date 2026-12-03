@@ -24,6 +24,8 @@ struct KBRecordingSummary: Codable {
     let outputPresets: [String]
     /// The calendar invite the recording was matched to, nil when none was.
     let meeting: KBMeeting?
+    /// True for a recording in the Archive; nil (absent in JSON) otherwise.
+    var archived: Bool? = nil
 }
 
 /// One invite per recording: with overlapping events the transcription run
@@ -148,6 +150,7 @@ enum KBRender {
                     timestamp(r.durationSeconds)]
         if let lang = r.language, !lang.isEmpty { bits.append(lang.uppercased()) }
         if let folder = r.folder { bits.append("▸ \(folder)") }
+        if r.archived == true { bits.append("archived") }
         if !r.tags.isEmpty { bits.append(r.tags.map { "#\($0)" }.joined(separator: " ")) }
         if !r.outputPresets.isEmpty {
             bits.append("outputs: \(r.outputPresets.joined(separator: ", "))")

@@ -99,6 +99,33 @@ final class MicMuteTests: XCTestCase {
         XCTAssertEqual(MeetingMuteMonitor.nextStart(previous: 0, stoppedAt: 0, count: 1), 0)
     }
 
+    /// Teams' call lives in a web view that exposed 38 to 75 elements, none of
+    /// them the mute button, until AXEnhancedUserInterface was switched on as
+    /// well (measured on a live call: 55 elements before, 750 after, with
+    /// "Unmute mic" among them). Zoom is left as it was.
+    func testTeamsGetsTheEnhancedSwitchLikeTheBrowsers() {
+        XCTAssertTrue(MeetingMuteMonitor.needsEnhancedUserInterface("Teams", browser: false))
+        XCTAssertTrue(MeetingMuteMonitor.needsEnhancedUserInterface("Google Meet", browser: true))
+        XCTAssertFalse(MeetingMuteMonitor.needsEnhancedUserInterface("Zoom", browser: false))
+        XCTAssertTrue(MeetingMuteMonitor.shouldReassert(afterMissIn: "Teams", elements: nil))
+        XCTAssertTrue(MeetingMuteMonitor.shouldReassert(afterMissIn: "Teams", elements: 55))
+        XCTAssertFalse(MeetingMuteMonitor.shouldReassert(afterMissIn: "Teams", elements: 750), "exposed: stop asking")
+        XCTAssertFalse(MeetingMuteMonitor.shouldReassert(afterMissIn: "Zoom", elements: 10))
+        // An open Teams with no call is walked every 15 s, not every 3 s.
+        XCTAssertTrue(MeetingMuteMonitor.skipsRescan("Teams", elements: 750, since: 3))
+        XCTAssertFalse(MeetingMuteMonitor.skipsRescan("Teams", elements: 750, since: 16))
+        XCTAssertFalse(MeetingMuteMonitor.skipsRescan("Teams", elements: 55, since: 3), "a small tree is not yet exposed")
+        XCTAssertFalse(MeetingMuteMonitor.skipsRescan("Zoom", elements: 750, since: 3))
+        // A scan that ran out of time says nothing about the tree, so the
+        // call window in a later Teams window is not left out for 15 s.
+        XCTAssertEqual(MeetingMuteMonitor.treeSize(elements: 900, stopped: "whole tree read"), 900)
+        XCTAssertEqual(MeetingMuteMonitor.treeSize(elements: 900, stopped: "out of time"), 0)
+        XCTAssertEqual(MeetingMuteMonitor.treeSize(elements: 6001, stopped: "element limit reached"), 0)
+        // The wording Teams uses while muted is already understood.
+        XCTAssertEqual(MeetingMuteMonitor.parseLabel("Unmute mic"), true)
+        XCTAssertEqual(MeetingMuteMonitor.parseLabel("Mute mic"), false)
+    }
+
     func testABrowserWithNoMeetWindowIsNotAMiss() {
         XCTAssertFalse(MeetingMuteMonitor.isMiss(browser: true, searched: 0))
         XCTAssertTrue(MeetingMuteMonitor.isMiss(browser: true, searched: 1))

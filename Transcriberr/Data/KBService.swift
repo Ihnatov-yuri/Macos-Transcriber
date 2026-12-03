@@ -63,8 +63,8 @@ struct KBService {
     }
 
     /// Transcript lines for "Ask your meetings".
-    func meetingLines() throws -> [MeetingAsk.Line] {
-        try MeetingAsk.lines(context: ModelContext(container))
+    func meetingLines(includeArchived: Bool = false) throws -> [MeetingAsk.Line] {
+        try MeetingAsk.lines(context: ModelContext(container), includeArchived: includeArchived)
     }
 
     private var storeURL: URL {
@@ -126,7 +126,8 @@ struct KBService {
             meeting: MeetingContext.decode(rec.meetingContextJSON).map {
                 KBMeeting(title: $0.title, start: Self.iso.string(from: $0.start),
                           end: Self.iso.string(from: $0.end), attendees: $0.attendees)
-            }
+            },
+            archived: rec.isArchived ? true : nil
         )
     }
 
@@ -143,9 +144,10 @@ struct KBService {
     // MARK: - Queries
 
     func list(folder: String? = nil, tag: String? = nil,
-              since: Date? = nil, limit: Int = 25) throws -> [KBRecordingSummary] {
+              since: Date? = nil, limit: Int = 25,
+              includeArchived: Bool = false) throws -> [KBRecordingSummary] {
         let context = ModelContext(container)
-        var rows = try fetchAll(context)
+        var rows = try fetchAll(context).filter { includeArchived || !$0.isArchived }
         if let folder {
             rows = rows.filter {
                 $0.folder?.name.caseInsensitiveCompare(folder) == .orderedSame
@@ -164,7 +166,8 @@ struct KBService {
     }
 
     func search(_ query: String, limit: Int = 20,
-                matchesPerRecording: Int = 5) throws -> [KBSearchHit] {
+                matchesPerRecording: Int = 5,
+                includeArchived: Bool = false) throws -> [KBSearchHit] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         let context = ModelContext(container)
@@ -178,7 +181,7 @@ struct KBService {
             byRecording[rec.id, default: []].append(seg)
         }
         var hits: [KBSearchHit] = []
-        for rec in try fetchAll(context) {
+        for rec in try fetchAll(context) where includeArchived || !rec.isArchived {
             let matched = (byRecording[rec.id] ?? [])
                 .sorted { $0.startSeconds < $1.startSeconds }
             let titleMatched = rec.title.localizedStandardContains(q)
@@ -248,22 +251,24 @@ struct KBService {
             }
     }
 
-    func folders() throws -> [KBFolderInfo] {
+    func folders(includeArchived: Bool = false) throws -> [KBFolderInfo] {
         let context = ModelContext(container)
         return try context.fetch(FetchDescriptor<Folder>(
             sortBy: [.init(\.sortOrder), .init(\.name)]))
-            .map { KBFolderInfo(name: $0.name, count: $0.recordings.count) }
+            .map { f in KBFolderInfo(name: f.name,
+                                     count: f.recordings.filter { includeArchived || !$0.isArchived }.count) }
     }
 
-    func tags() throws -> [KBTagInfo] {
+    func tags(includeArchived: Bool = false) throws -> [KBTagInfo] {
         let context = ModelContext(container)
         return try context.fetch(FetchDescriptor<Tag>(sortBy: [.init(\.name)]))
-            .map { KBTagInfo(name: $0.name, count: $0.recordings.count) }
+            .map { t in KBTagInfo(name: t.name,
+                                  count: t.recordings.filter { includeArchived || !$0.isArchived }.count) }
     }
 
-    func stats() throws -> KBStats {
+    func stats(includeArchived: Bool = false) throws -> KBStats {
         let context = ModelContext(container)
-        let all = try fetchAll(context)
+        let all = try fetchAll(context).filter { includeArchived || !$0.isArchived }
         var languages: [String: Int] = [:]
         for rec in all {
             if let lang = rec.sourceLanguage, !lang.isEmpty {
@@ -278,7 +283,7 @@ struct KBService {
             languages: languages,
             folders: try context.fetchCount(FetchDescriptor<Folder>()),
             tags: try context.fetchCount(FetchDescriptor<Tag>()),
-            outputs: try context.fetchCount(FetchDescriptor<OutputDoc>()),
+            outputs: all.reduce(0) { $0 + $1.outputs.count },
             oldest: all.last.map { Self.isoDate($0.createdAtMillis) },
             newest: all.first.map { Self.isoDate($0.createdAtMillis) },
             storePath: storeURL.path,

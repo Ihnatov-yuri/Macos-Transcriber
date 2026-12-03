@@ -221,7 +221,8 @@ final class MCPServer {
                 let rows = try kb.list(folder: arguments["folder"] as? String,
                                        tag: arguments["tag"] as? String,
                                        since: since,
-                                       limit: limitArg(arguments, 25))
+                                       limit: limitArg(arguments, 25),
+                                       includeArchived: boolArg(arguments, "include_archive"))
                 text = KBRender.markdownList(rows)
 
             case "kb_search":
@@ -229,7 +230,8 @@ final class MCPServer {
                     return toolError("'query' is required.")
                 }
                 text = KBRender.markdown(
-                    try kb.search(query, limit: limitArg(arguments, 20)).map { $0.styled(styleArg(arguments)) },
+                    try kb.search(query, limit: limitArg(arguments, 20),
+                                  includeArchived: boolArg(arguments, "include_archive")).map { $0.styled(styleArg(arguments)) },
                     query: query)
 
             case "kb_get_transcript":
@@ -251,10 +253,11 @@ final class MCPServer {
                     try kb.outputs(id: id, presetId: arguments["preset"] as? String))
 
             case "kb_folders_tags":
-                text = KBRender.markdown(folders: try kb.folders(), tags: try kb.tags())
+                text = KBRender.markdown(folders: try kb.folders(includeArchived: boolArg(arguments, "include_archive")),
+                                         tags: try kb.tags(includeArchived: boolArg(arguments, "include_archive")))
 
             case "kb_stats":
-                text = KBRender.markdown(try kb.stats())
+                text = KBRender.markdown(try kb.stats(includeArchived: boolArg(arguments, "include_archive")))
 
             default:
                 return toolError("Unknown tool: \(name)")
@@ -283,6 +286,14 @@ final class MCPServer {
         (args["style"] as? String).flatMap { TranscriptStyle(rawValue: $0.lowercased()) } ?? .clean
     }
 
+    /// A flag as clients send it: true/false, 1/0, or "true"/"false" in a string.
+    private func boolArg(_ args: [String: Any], _ key: String) -> Bool {
+        if let b = args[key] as? Bool { return b }
+        if let n = args[key] as? NSNumber { return n.intValue != 0 }
+        if let s = (args[key] as? String)?.lowercased() { return ["true", "1", "yes"].contains(s) }
+        return false
+    }
+
     private func doubleArg(_ args: [String: Any], _ key: String) -> Double? {
         (args[key] as? NSNumber)?.doubleValue ?? (args[key] as? String).flatMap(Double.init)
     }
@@ -303,6 +314,7 @@ final class MCPServer {
                     "tag": ["type": "string", "description": "Only recordings with this tag."],
                     "since": ["type": "string", "description": "ISO8601 timestamp or relative like '7d', '24h'."],
                     "limit": ["type": "integer", "description": "Max rows (default 25)."],
+                    "include_archive": ["type": "boolean", "description": "Also include recordings the user moved to the Archive (hidden by default)."],
                 ],
             ],
         ],
@@ -316,6 +328,7 @@ final class MCPServer {
                 "properties": [
                     "query": ["type": "string", "description": "Text to find (case-insensitive)."],
                     "limit": ["type": "integer", "description": "Max recordings returned (default 20)."],
+                    "include_archive": ["type": "boolean", "description": "Also include recordings the user moved to the Archive (hidden by default)."],
                     "style": ["type": "string", "enum": ["clean", "verbatim"],
                               "description": "clean (default): hesitation sounds (um, uh, е, мм) and stutters removed, for reading. verbatim: exactly as recognized, for analysing speech habits such as tic words and repeats."],
                 ],
@@ -360,14 +373,14 @@ final class MCPServer {
         [
             "name": "kb_folders_tags",
             "description": "List all folders and tags with recording counts — the organization "
-                + "vocabulary usable as kb_list filters.",
-            "inputSchema": ["type": "object", "properties": [String: Any]()],
+                + "vocabulary usable as kb_list filters. Archived recordings are not counted unless include_archive is true.",
+            "inputSchema": ["type": "object", "properties": ["include_archive": ["type": "boolean", "description": "Count the Archive too."]]],
         ],
         [
             "name": "kb_stats",
             "description": "Knowledge-base overview: recording count, total audio duration, "
-                + "languages, folders/tags/outputs counts, date range.",
-            "inputSchema": ["type": "object", "properties": [String: Any]()],
+                + "languages, folders/tags/outputs counts, date range. Archived recordings are left out unless include_archive is true.",
+            "inputSchema": ["type": "object", "properties": ["include_archive": ["type": "boolean", "description": "Count the Archive too."]]],
         ],
     ]
 

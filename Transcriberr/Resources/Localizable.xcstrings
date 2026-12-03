@@ -6135,34 +6135,34 @@
         }
       }
     },
-    "Ask also files meetings and changes settings. Try “put the missing meetings in Blits” or “turn off the echo filter”. It shows what it would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards.": {
+    "Ask about your meetings": {
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тут також можна розкласти зустрічі по папках і змінити налаштування. Спробуйте «додай відсутні зустрічі в Blits» або «вимкни фільтр луни». Спершу показано, що зміниться і чому, а нічого не змінюється, доки ви не підтвердите. Потім це можна відмінити."
+            "value": "Запитайте про зустрічі"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je kunt hier ook vergaderingen in mappen zetten en instellingen wijzigen. Probeer “zet de ontbrekende vergaderingen in Blits” of “zet het echofilter uit”. Je ziet wat er zou veranderen, met de redenen, en er verandert niets tot je bevestigt. Daarna kun je het herstellen."
+            "value": "Vraag iets over je vergaderingen"
           }
         }
       }
     },
-    "Ask in English or Ukrainian, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.": {
+    "Ask in English, Ukrainian or Dutch, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.": {
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запитуйте англійською чи українською про будь-який запис. Кожне твердження у відповіді веде до моменту, коли це було сказано. Щоб знайти слово чи назву, скористайтеся «Знайти» ліворуч."
+            "value": "Запитуйте англійською, українською або нідерландською про будь-який запис. Кожне твердження у відповіді веде до моменту, коли це було сказано. Щоб знайти слово чи назву, скористайтеся пошуком ліворуч."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vraag in het Engels of Oekraïens, over elke opname. Elke bewering in het antwoord linkt naar het moment waarop het werd gezegd. Gebruik Zoek links om een woord of titel te vinden."
+            "value": "Stel je vraag in het Engels, Oekraïens of Nederlands, over elke opname. Elke bewering in het antwoord verwijst naar het moment waarop het gezegd werd. Gebruik Zoek links om een woord of titel te vinden."
           }
         }
       }
@@ -6987,6 +6987,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Change a setting": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змінити налаштування"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een instelling wijzigen"
           }
         }
       }
@@ -10563,6 +10579,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mislukt: geen spraak uitgeschreven"
+          }
+        }
+      }
+    },
+    "File meetings": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розкласти зустрічі"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergaderingen indelen"
+          }
+        }
+      }
+    },
+    "Filing and settings show what they would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards. Meetings in other folders and in the Archive are never moved.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розкладання й налаштування спершу показують, що зміниться і чому, а нічого не змінюється, доки ви не підтвердите. Потім це можна відмінити. Зустрічі в інших папках і в Архіві ніколи не переміщуються."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indelen en instellingen laten eerst zien wat er zou veranderen, met de redenen, en er verandert niets tot je bevestigt. Daarna kun je het herstellen. Vergaderingen in andere mappen en in het Archief worden nooit verplaatst."
           }
         }
       }
@@ -19504,6 +19552,22 @@
         }
       }
     },
+    "Put the missing meetings in %@": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Додай відсутні зустрічі в %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet de ontbrekende vergaderingen in %@"
+          }
+        }
+      }
+    },
     "Puts the shipped presets back as they were, including deleted ones. Presets you added stay.": {
       "localizations": {
         "uk": {
@@ -19532,6 +19596,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zet deze prompts terug. De huidige blijven in de geschiedenis."
+          }
+        }
+      }
+    },
+    "Puts this in the box above. Edit it, then press Ask.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставляє це в поле вище. Відредагуйте і натисніть «Запитати»."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet dit in het veld hierboven. Pas het aan en druk op Vraag."
           }
         }
       }
@@ -27598,6 +27678,22 @@
         }
       }
     },
+    "Turn off the echo filter": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вимкни фільтр луни"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schakel het echofilter uit"
+          }
+        }
+      }
+    },
     "Two people cannot share a name. Merging makes them one: %@'s voice samples and history join %@'s, and recordings naming %@ name %@.": {
       "localizations": {
         "uk": {
@@ -28495,6 +28591,22 @@
         }
       }
     },
+    "What did we decide about pricing?": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Що ми вирішили щодо цін?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat hebben we over de prijzen besloten?"
+          }
+        }
+      }
+    },
     "What people committed to in the last month, newest first. Mark items done on their pages.": {
       "localizations": {
         "uk": {
@@ -28620,6 +28732,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waar dit vandaan komt"
+          }
+        }
+      }
+    },
+    "Which meetings mentioned the budget?": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Які зустрічі згадували бюджет?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welke vergaderingen noemden het budget?"
           }
         }
       }

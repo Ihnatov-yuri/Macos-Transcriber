@@ -14,7 +14,7 @@ Ask is one box: it answers questions, files meetings into a folder or under a ta
 - Nothing moves until you confirm. Recordings with two or more reasons are ticked, recordings with one are shown unticked, and Undo puts each one back. Recordings in other folders, the Archive and the dictation history are never touched.
 - The same request can name a tag you already use instead of a folder: "tag the missing meetings as Clients".
 - Changing a setting works in the same box. "Turn off the echo filter" shows the change and asks first, as it did in Settings. A request typed in Settings that is about your meetings opens Ask in the Library.
-- Ask understands requests in English, Ukrainian and Dutch.
+- Ask understands requests in English, Ukrainian and Dutch. Before you type, the pane lists examples of each kind, using one of your own folders. Clicking one puts it in the box to edit and send.
 - transcriberrcli organize "<request>" prints what Ask would propose, without moving anything.
 
 ## 5.11.0

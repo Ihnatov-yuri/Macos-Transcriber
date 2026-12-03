@@ -523,6 +523,20 @@ nonisolated final class AppContainer: @unchecked Sendable {
         modelsPaneRequested &+= 1
     }
 
+    /// Bumped when a request typed in Settings is about the meetings: the
+    /// Library opens with Ask and the request sent (`askPending`, consumed
+    /// by LibraryView, which may be built after the bump).
+    private(set) var libraryAskRequested = 0
+    var askPending = false
+
+    func requestLibraryAsk(_ request: String) {
+        meetingAsk.question = request
+        meetingAsk.opened = nil
+        meetingAsk.isOpen = true
+        askPending = true
+        libraryAskRequested &+= 1
+    }
+
     func requestPeoplePane(person: UUID? = nil) {
         pendingPerson = person
         peoplePaneRequested &+= 1

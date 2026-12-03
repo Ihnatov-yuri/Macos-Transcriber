@@ -454,6 +454,22 @@
         }
       }
     },
+    "%@ holds no recordings yet, so there is nothing to compare with.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У «%@» ще немає записів, тож порівнювати нема з чим."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bevat nog geen opnames, dus er is niets om mee te vergelijken."
+          }
+        }
+      }
+    },
     "%@ in %@: %@.": {
       "localizations": {
         "uk": {
@@ -2378,6 +2394,76 @@
         }
       }
     },
+    "%lld more match but are in other folders, so they are left alone.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more matches but is in another folder, so it is left alone."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more match but are in other folders, so they are left alone."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ще %lld записи збігаються, але лежать в інших папках, тому їх не чіпаємо."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ще %lld записів збігається, але вони лежать в інших папках, тому їх не чіпаємо."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ще %lld запис збігається, але лежить в іншій папці, тому його не чіпаємо."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ще %lld запису збігається, але він лежить в іншій папці, тому його не чіпаємо."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nog %lld opname komt overeen, maar staat in een andere map en blijft daarom met rust."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nog %lld opnames komen overeen, maar staan in andere mappen en blijven daarom met rust."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld not read yet: Refresh reads them.": {
       "localizations": {
         "en": {
@@ -2909,6 +2995,76 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld personen bewaard."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld recordings look like they belong in %@": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recording looks like it belongs in %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recordings look like they belong in %@"
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи, схоже, належать до «%@»"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записів, схоже, належать до «%@»"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запис, схоже, належить до «%@»"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запису, схоже, належить до «%@»"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname hoort waarschijnlijk in %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames horen waarschijnlijk in %@"
                 }
               }
             }
@@ -4036,6 +4192,76 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld wachten op je bevestiging."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld were left alone because they had been filed or archived since.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld was left alone because it had been filed or archived since."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld were left alone because they had been filed or archived since."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи не чіпали, бо їх відтоді розклали по папках або архівували."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записів не чіпали, бо їх відтоді розклали по папках або архівували."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запис не чіпали, бо його відтоді розклали по папці або архівували."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запису не чіпали, бо його відтоді розклали по папці або архівували."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname is met rust gelaten, want die is sindsdien in een map gezet of gearchiveerd."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames zijn met rust gelaten, want die zijn sindsdien in een map gezet of gearchiveerd."
                 }
               }
             }
@@ -5893,6 +6119,38 @@
         }
       }
     },
+    "Ask a question, file meetings, or change a setting": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставте запитання, розкладіть зустрічі або змініть налаштування"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stel een vraag, zet vergaderingen in mappen of wijzig een instelling"
+          }
+        }
+      }
+    },
+    "Ask also files meetings and changes settings. Try “put the missing meetings in Blits” or “turn off the echo filter”. It shows what it would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тут також можна розкласти зустрічі по папках і змінити налаштування. Спробуйте «додай відсутні зустрічі в Blits» або «вимкни фільтр луни». Спершу показано, що зміниться і чому, а нічого не змінюється, доки ви не підтвердите. Потім це можна відмінити."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt hier ook vergaderingen in mappen zetten en instellingen wijzigen. Probeer “zet de ontbrekende vergaderingen in Blits” of “zet het echofilter uit”. Je ziet wat er zou veranderen, met de redenen, en er verandert niets tot je bevestigt. Daarna kun je het herstellen."
+          }
+        }
+      }
+    },
     "Ask in English or Ukrainian, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.": {
       "localizations": {
         "uk": {
@@ -7485,6 +7743,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toegezegd"
+          }
+        }
+      }
+    },
+    "Compared with the %lld recordings already there.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Compared with the %lld recording already there."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Compared with the %lld recordings already there."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Порівняно з %lld записами, які вже там."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Порівняно з %lld записами, які вже там."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Порівняно з %lld записом, який уже там."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Порівняно з %lld запису, який уже там."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vergeleken met de %lld opname die er al staat."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vergeleken met de %lld opnames die er al staan."
+                }
+              }
+            }
           }
         }
       }
@@ -11520,6 +11848,23 @@
         }
       }
     },
+    "Heard: %@": {
+      "comment": "Reason a meeting is proposed for a folder: voices heard in it",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чути: %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te horen: %@"
+          }
+        }
+      }
+    },
     "Hedges": {
       "comment": "Speech metric: hedging phrases like I think, maybe",
       "localizations": {
@@ -12590,6 +12935,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uitnodiging: %@"
+          }
+        }
+      }
+    },
+    "Invited: %@": {
+      "comment": "Reason a meeting is proposed for a folder: companies on the invite",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрошено: %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitgenodigd: %@"
+          }
+        }
+      }
+    },
+    "Invites only from there: %@.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрошення лише звідти: %@."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitnodigingen alleen daarvandaan: %@."
           }
         }
       }
@@ -15298,6 +15676,76 @@
         }
       }
     },
+    "Move %lld to %@": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move %lld to %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move %lld to %@"
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Перемістити %lld у «%@»"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Перемістити %lld у «%@»"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Перемістити %lld у «%@»"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Перемістити %lld у «%@»"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Verplaats %lld naar %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Verplaats %lld naar %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Move Folder to Archive…": {
       "localizations": {
         "uk": {
@@ -15407,6 +15855,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "‘%@’ naar het archief verplaatsen?"
+          }
+        }
+      }
+    },
+    "Moved %lld recordings into %@.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved %lld recording into %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved %lld recordings into %@."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Переміщено %lld записи у «%@»."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Переміщено %lld записів у «%@»."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Переміщено %lld запис у «%@»."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Переміщено %lld запису у «%@»."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname verplaatst naar %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames verplaatst naar %@."
+                }
+              }
+            }
           }
         }
       }
@@ -17296,6 +17814,22 @@
         }
       }
     },
+    "Nothing outside %@ looks like it belongs there.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нічого поза «%@», що, схоже, мало б бути там."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets buiten %@ lijkt daar te horen."
+          }
+        }
+      }
+    },
     "Nothing saved. No recording had enough clean speech of %@ to learn the voice.": {
       "localizations": {
         "uk": {
@@ -17468,6 +18002,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog niets. Corrigeer een regel van een transcript (lang indrukken) of kies Meer ⋯ → Markeer transcript als gecontroleerd, en dat stuk audio wordt een referentie."
+          }
+        }
+      }
+    },
+    "Now in %@.": {
+      "comment": "The folder a proposed meeting is in now",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зараз у «%@»."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staat nu in %@."
           }
         }
       }
@@ -17764,6 +18315,23 @@
         }
       }
     },
+    "Only one sign, so not ticked.": {
+      "comment": "A proposed meeting with a single reason is left unticked",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лише одна ознака, тому не позначено."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maar één aanwijzing, dus niet aangevinkt."
+          }
+        }
+      }
+    },
     "Only what you said counts: your microphone track in meetings recorded here, and lines named you in imported ones.": {
       "localizations": {
         "uk": {
@@ -17792,6 +18360,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відкрити %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
           }
         }
       }
@@ -18764,6 +19348,76 @@
         }
       }
     },
+    "Put back %lld recordings: they are no longer in %@.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Put back %lld recording: it is no longer in %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Put back %lld recordings: they are no longer in %@."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Повернуто %lld записи: їх більше немає в «%@»."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Повернуто %lld записів: їх більше немає в «%@»."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Повернуто %lld запис: його більше немає в «%@»."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Повернуто %lld запису: його більше немає в «%@»."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname teruggezet: die staat niet meer in %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames teruggezet: die staan niet meer in %@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Put back the %lld settings as they were.": {
       "localizations": {
         "en": {
@@ -18914,18 +19568,18 @@
         }
       }
     },
-    "Question about your meetings": {
+    "Question or request about your meetings": {
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запитання про ваші зустрічі"
+            "value": "Запитання або прохання щодо ваших зустрічей"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vraag over je vergaderingen"
+            "value": "Vraag of verzoek over je vergaderingen"
           }
         }
       }
@@ -19512,6 +20166,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” wordt gelezen met het tekstmodel op deze Mac. Er verandert niets tot je het toepast."
+          }
+        }
+      }
+    },
+    "Reading “%@”: who is heard in that folder, and who was invited to it.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю «%@»: чиї голоси є в цій папці і кого на неї запрошували."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” wordt gelezen: wie er in die map te horen is en wie ervoor was uitgenodigd."
           }
         }
       }
@@ -23955,6 +24625,76 @@
         }
       }
     },
+    "Tag %lld with %@": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag %lld with %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag %lld with %@"
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додати тег «%2$@» до %1$lld"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додати тег «%2$@» до %1$lld"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додати тег «%2$@» до %1$lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додати тег «%2$@» до %1$lld"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag %lld met %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag %lld met %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Tag who said this line": {
       "localizations": {
         "uk": {
@@ -23983,6 +24723,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag: %@ ▾"
+          }
+        }
+      }
+    },
+    "Tagged %lld recordings with %@.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tagged %lld recording with %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tagged %lld recordings with %@."
+                }
+              }
+            }
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додано тег «%2$@» до %1$lld записів."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додано тег «%2$@» до %1$lld записів."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додано тег «%2$@» до %1$lld запису."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Додано тег «%2$@» до %1$lld запису."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opname getagd met %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld opnames getagd met %@."
+                }
+              }
+            }
           }
         }
       }
@@ -26140,6 +26950,38 @@
         }
       }
     },
+    "Tick all": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позначити всі"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles aanvinken"
+          }
+        }
+      }
+    },
+    "Tick none": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зняти всі позначки"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets aanvinken"
+          }
+        }
+      }
+    },
     "Ticked already but still not granted? The entry belongs to an earlier build whose signature no longer matches. Remove Transcriberr from the Accessibility list (−) and add /Applications/Transcriberr.app again — once. From 3.1.1 on, releases carry a stable identifier-based signing requirement, so the grant survives updates.": {
       "localizations": {
         "uk": {
@@ -27493,6 +28335,22 @@
         }
       }
     },
+    "Voices only heard there: %@.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голоси, які чути лише там: %@."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stemmen die alleen daar te horen zijn: %@."
+          }
+        }
+      }
+    },
     "Voices saved from recordings, so later recordings name these people on their own. Add person, keep learning from meetings, voice model, rename or delete.": {
       "localizations": {
         "uk": {
@@ -27633,22 +28491,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "WeSpeaker ResNet34, ingebouwd."
-          }
-        }
-      }
-    },
-    "What did we decide about pricing?": {
-      "localizations": {
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Що ми вирішили щодо цін?"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wat hebben we besloten over de prijzen?"
           }
         }
       }

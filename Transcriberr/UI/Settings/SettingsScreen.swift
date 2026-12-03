@@ -189,6 +189,21 @@ struct SettingsScreen: View {
     private func startAsk() {
         guard canAsk else { return }
         let request = trimmedQuery
+        // Ask is one box: a request to file meetings, or a question about
+        // them, goes to the Library's Ask, which answers it there.
+        let folders = ((try? container.repository.folders()) ?? []).map { (id: $0.id, name: $0.name) }
+        let tags = ((try? container.repository.tags()) ?? []).map(\.name)
+        switch OrganizeAsk.route(request, folders: folders, tags: tags) {
+        case .organize:
+            query = ""
+            container.requestLibraryAsk(request)
+            return
+        case .question where request.hasSuffix("?") && !OrganizeAsk.mentionsSetting(request):
+            query = ""
+            container.requestLibraryAsk(request)
+            return
+        default: break
+        }
         let stores = stores
         let model = OnDeviceSettingsAskModel(factory: container.backendFactory)
         askTask?.cancel()

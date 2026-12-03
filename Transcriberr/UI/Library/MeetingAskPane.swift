@@ -1,8 +1,12 @@
 import SwiftUI
 import SwiftData
 
-/// One question at a time, kept in `AppContainer` so that the answer is
-/// still there after opening a source or visiting another section.
+/// One request at a time, kept in `AppContainer` so that the answer is
+/// still there after opening a source or visiting another section. A request
+/// is a question about the meetings, a request to file meetings into a
+/// folder or under a tag, or a request to change a setting; `submit` tells
+/// which. Filing and settings only ever propose: nothing changes until the
+/// person confirms, and both can be undone.
 @Observable
 nonisolated final class MeetingAskSession: @unchecked Sendable {
     enum Phase: Equatable {
@@ -10,14 +14,130 @@ nonisolated final class MeetingAskSession: @unchecked Sendable {
         case thinking(String)
         case answered(MeetingAsk.Answer)
         case failed(String, message: String)
+        /// Filing: reading the folder, then the proposal to tick through.
+        case organizing(String)
+        case proposal(OrganizeAsk.Proposal)
+        case organized(OrganizeApply.Undo)
+        case unorganized(count: Int, target: String)
+        /// A request to change a setting, with the settings panel's own phases.
+        case settings(SettingsAskPhase)
     }
 
     var isOpen = false
+    /// The recordings ticked in the proposal.
+    var ticked: Set<UUID> = []
     var question = ""
     var phase: Phase = .idle
     /// A source open in the detail pane.
     var opened: (id: UUID, at: Double)?
     @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// Sends the request where it belongs.
+    @MainActor
+    func submit(container: AppContainer, includeArchived: Bool) {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        let me = TranscriptionRunner.meName(UserDefaults.standard.string(forKey: "ui.myName"))
+        let folders = ((try? container.repository.folders()) ?? []).map { (id: $0.id, name: $0.name) }
+        let tags = ((try? container.repository.tags()) ?? []).map(\.name)
+        switch OrganizeAsk.route(q, folders: folders, tags: tags) {
+        case .organize(let target):
+            organize(q, target: target, store: container.modelContainer, me: me)
+        case .settings:
+            askSettings(q, container: container)
+        case .question:
+            ask(store: container.modelContainer, factory: container.backendFactory, me: me, includeArchived: includeArchived)
+        }
+    }
+
+    // MARK: Filing
+
+    @MainActor
+    func organize(_ q: String, target: OrganizeAsk.Target, store: ModelContainer, me: String) {
+        task?.cancel()
+        phase = .organizing(q)
+        task = Task { @MainActor [weak self] in
+            let facts: [OrganizeAsk.Fact]
+            do {
+                facts = try await Task.detached(priority: .userInitiated) {
+                    try OrganizeAsk.facts(context: ModelContext(store))
+                }.value
+            } catch {
+                guard !Task.isCancelled, let self, self.phase == .organizing(q) else { return }
+                self.phase = .failed(q, message: error.localizedDescription)
+                return
+            }
+            let proposal = OrganizeAsk.propose(facts: facts, target: target, me: me)
+            guard !Task.isCancelled, let self, self.phase == .organizing(q) else { return }
+            self.ticked = Set(proposal.items.filter(\.strong).map(\.id))
+            self.phase = .proposal(proposal)
+            AppLog.info("ask", "organize \(target.name): \(proposal.items.count) proposed, \(proposal.items.filter(\.strong).count) strong, learned from \(proposal.members)")
+        }
+    }
+
+    @MainActor
+    func applyOrganize(_ proposal: OrganizeAsk.Proposal, repository: RecordingRepository) {
+        let ids = proposal.items.map(\.id).filter(ticked.contains)
+        do {
+            let undo = try OrganizeApply.apply(ids, target: proposal.target, repository: repository)
+            AppLog.info("ask", "organize applied: \(undo.count) into \(proposal.target.name)")
+            phase = .organized(undo)
+        } catch {
+            phase = .failed(question, message: error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    func undoOrganize(_ undo: OrganizeApply.Undo, repository: RecordingRepository) {
+        do {
+            let n = try OrganizeApply.undo(undo, repository: repository)
+            AppLog.info("ask", "organize undone: \(n) from \(undo.target.name)")
+            phase = .unorganized(count: n, target: undo.target.name)
+        } catch {
+            phase = .failed(question, message: error.localizedDescription)
+        }
+    }
+
+    // MARK: Settings
+
+    @MainActor
+    private func askSettings(_ request: String, container: AppContainer) {
+        task?.cancel()
+        let stores = SettingsStores(container: container)
+        let model = OnDeviceSettingsAskModel(factory: container.backendFactory)
+        phase = .settings(.thinking(request: request))
+        task = Task { @MainActor [weak self] in
+            let next: SettingsAskPhase
+            do {
+                next = .proposal(request: request, try await SettingsAsk.ask(request, stores: stores, model: model))
+            } catch is CancellationError {
+                return
+            } catch {
+                next = .failed(request: request, message: error.localizedDescription)
+            }
+            guard !Task.isCancelled, let self, self.phase == .settings(.thinking(request: request)) else { return }
+            self.phase = .settings(next)
+        }
+    }
+
+    @MainActor
+    func applySettings(_ changes: [SettingChange], container: AppContainer) {
+        let snapshot = SettingsAsk.apply(changes, stores: SettingsStores(container: container))
+        AppLog.info("settings", "ask applied: \(changes.map(\.summary).joined(separator: "; "))")
+        phase = .settings(.applied(changes, snapshot))
+        question = ""
+    }
+
+    @MainActor
+    func undoSettings(_ snapshot: SettingsAsk.Snapshot, container: AppContainer) {
+        guard case .settings(.applied(let changes, _)) = phase else { return }
+        SettingsAsk.undo(snapshot, stores: SettingsStores(container: container))
+        AppLog.info("settings", "ask undone: \(changes.map(\.key).joined(separator: ", "))")
+        phase = .settings(.undone(changes))
+    }
+
+    @MainActor
+    func dismiss() { cancel() }
 
     @MainActor
     func ask(store: ModelContainer, factory: BackendFactory, me: String, includeArchived: Bool = false) {
@@ -64,12 +184,19 @@ struct MeetingAskPane: View {
     var onSubmit: () -> Void
     var onOpen: (MeetingAsk.Source) -> Void
     var onClose: () -> Void
+    var onOpenRecording: (UUID) -> Void = { _ in }
+    var onApplyOrganize: (OrganizeAsk.Proposal) -> Void = { _ in }
+    var onUndoOrganize: (OrganizeApply.Undo) -> Void = { _ in }
+    var onApplySettings: ([SettingChange]) -> Void = { _ in }
+    var onUndoSettings: (SettingsAsk.Snapshot) -> Void = { _ in }
 
     @FocusState private var focused: Bool
 
     private var isThinking: Bool {
-        if case .thinking = ask.phase { return true }
-        return false
+        switch ask.phase {
+        case .thinking, .organizing, .settings(.thinking): true
+        default: false
+        }
     }
     private var canAsk: Bool {
         !isThinking && !ask.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -99,7 +226,7 @@ struct MeetingAskPane: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Ask your meetings").font(AppFont.display(22, weight: .semibold)).foregroundStyle(AppColor.ink)
+                Text("Ask").font(AppFont.display(22, weight: .semibold)).foregroundStyle(AppColor.ink)
                 Text("Answered on this Mac by the on-device text model, from your transcripts. Nothing leaves it.")
                     .font(AppFont.text(13)).foregroundStyle(AppColor.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -113,7 +240,7 @@ struct MeetingAskPane: View {
 
     private var field: some View {
         HStack(spacing: AppMetric.s) {
-            TextField("What did we decide about pricing?", text: $ask.question)
+            TextField("Ask a question, file meetings, or change a setting", text: $ask.question)
                 .textFieldStyle(.plain)
                 .font(AppFont.text(15))
                 .foregroundStyle(AppColor.ink)
@@ -123,7 +250,7 @@ struct MeetingAskPane: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(RoundedRectangle(cornerRadius: AppMetric.radiusSm).fill(AppColor.base))
                 .overlay(RoundedRectangle(cornerRadius: AppMetric.radiusSm).stroke(AppColor.hairStrong, lineWidth: 1))
-                .accessibilityLabel("Question about your meetings")
+                .accessibilityLabel("Question or request about your meetings")
             TapButton(action: { if canAsk { onSubmit() } }) {
                 LitButtonChrome(.primary, compact: true) {
                     Label("Ask", systemImage: "sparkles").labelStyle(.titleAndIcon)
@@ -137,9 +264,39 @@ struct MeetingAskPane: View {
     @ViewBuilder private var content: some View {
         switch ask.phase {
         case .idle:
-            Text("Ask in English or Ukrainian, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.")
-                .font(AppFont.text(13)).foregroundStyle(AppColor.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: AppMetric.s) {
+                Text("Ask in English or Ukrainian, about any recording. Every claim in the answer links to the moment it was said. To find a word or a title, use Find on the left.")
+                Text("Ask also files meetings and changes settings. Try \u{201C}put the missing meetings in Blits\u{201D} or \u{201C}turn off the echo filter\u{201D}. It shows what it would change, with the reasons, and nothing changes until you confirm. You can undo it afterwards.")
+            }
+            .font(AppFont.text(13)).foregroundStyle(AppColor.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+        case .organizing(let request):
+            HStack(spacing: AppMetric.s) {
+                ProgressView().controlSize(.small)
+                Text("Reading \u{201C}\(request)\u{201D}: who is heard in that folder, and who was invited to it.")
+                    .font(AppFont.text(13)).foregroundStyle(AppColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                TapButton(action: { ask.cancel() }) {
+                    LitButtonChrome(.ghost, compact: true) { Text("Cancel") }
+                }
+            }
+        case .proposal(let proposal):
+            OrganizeProposalView(proposal: proposal, ticked: $ask.ticked,
+                                 onApply: { onApplyOrganize(proposal) }, onCancel: { ask.cancel() },
+                                 onOpen: onOpenRecording)
+        case .organized(let undo):
+            organizedNote(undo)
+        case .unorganized(let count, let target):
+            HStack(spacing: AppMetric.s) {
+                Text("Put back \(count) recordings: they are no longer in \(target).")
+                    .font(AppFont.text(13)).foregroundStyle(AppColor.ink2)
+                Spacer(minLength: 0)
+                TapButton(action: { ask.cancel() }) { LitButtonChrome(.ghost, compact: true) { Text("Done") } }
+            }
+        case .settings(let settingsPhase):
+            SettingsAskPanel(phase: settingsPhase, onApply: onApplySettings, onUndo: onUndoSettings,
+                             onDismiss: { ask.dismiss() })
         case .thinking:
             HStack(spacing: AppMetric.s) {
                 ProgressView().controlSize(.small)
@@ -157,6 +314,28 @@ struct MeetingAskPane: View {
                 .fixedSize(horizontal: false, vertical: true)
         case .answered(let answer):
             answered(answer)
+        }
+    }
+
+    private func organizedNote(_ undo: OrganizeApply.Undo) -> some View {
+        VStack(alignment: .leading, spacing: AppMetric.s) {
+            Group {
+                switch undo.target {
+                case .folder(_, let name): Text("Moved \(undo.count) recordings into \(name).")
+                case .tag(let name): Text("Tagged \(undo.count) recordings with \(name).")
+                }
+            }
+            .font(AppFont.text(14, weight: .semibold)).foregroundStyle(AppColor.ink)
+            if undo.skipped > 0 {
+                Text("\(undo.skipped) were left alone because they had been filed or archived since.")
+                    .font(AppFont.text(12)).foregroundStyle(AppColor.ink3)
+            }
+            HStack(spacing: AppMetric.s) {
+                TapButton { onUndoOrganize(undo) } label: {
+                    LitButtonChrome(.secondary, compact: true) { Text("Undo") }
+                }
+                TapButton(action: { ask.cancel() }) { LitButtonChrome(.ghost, compact: true) { Text("Done") } }
+            }
         }
     }
 
@@ -239,5 +418,108 @@ struct MeetingAskPane: View {
 
     static func dateLabel(_ date: Date) -> String {
         date.formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+
+/// The recordings Ask would file, each with the reasons, ticked or not.
+struct OrganizeProposalView: View {
+    let proposal: OrganizeAsk.Proposal
+    @Binding var ticked: Set<UUID>
+    var onApply: () -> Void
+    var onCancel: () -> Void
+    var onOpen: (UUID) -> Void
+
+    private var verb: Text {
+        let n = ticked.count
+        switch proposal.target {
+        case .folder(_, let name): return Text("Move \(n) to \(name)")
+        case .tag(let name): return Text("Tag \(n) with \(name)")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppMetric.m) {
+            if proposal.items.isEmpty {
+                Text("Nothing outside \(proposal.target.name) looks like it belongs there.")
+                    .font(AppFont.text(16)).foregroundStyle(AppColor.ink)
+                basis
+                TapButton(action: onCancel) { LitButtonChrome(.secondary, compact: true) { Text("Dismiss") } }
+            } else {
+                Text("\(proposal.items.count) recordings look like they belong in \(proposal.target.name)")
+                    .font(AppFont.text(16, weight: .semibold)).foregroundStyle(AppColor.ink)
+                basis
+                HStack(spacing: AppMetric.s) {
+                    TapButton { ticked = Set(proposal.items.map(\.id)) } label: {
+                        LitButtonChrome(.ghost, compact: true) { Text("Tick all") }
+                    }
+                    TapButton { ticked = [] } label: {
+                        LitButtonChrome(.ghost, compact: true) { Text("Tick none") }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(proposal.items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { HairlineSoft() }
+                        row(item)
+                    }
+                }
+                HStack(spacing: AppMetric.s) {
+                    TapButton(action: { if !ticked.isEmpty { onApply() } }) {
+                        LitButtonChrome(.primary, compact: true) { verb }
+                    }
+                    .opacity(ticked.isEmpty ? 0.45 : 1)
+                    TapButton(action: onCancel) { LitButtonChrome(.secondary, compact: true) { Text("Cancel") } }
+                }
+            }
+        }
+    }
+
+    /// What was learned from the folder, so the list can be judged.
+    private var basis: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if proposal.members == 0 {
+                Text("\(proposal.target.name) holds no recordings yet, so there is nothing to compare with.")
+            } else {
+                Text("Compared with the \(proposal.members) recordings already there.")
+                if !proposal.people.isEmpty { Text("Voices only heard there: \(proposal.people.formatted(.list(type: .and))).") }
+                if !proposal.domains.isEmpty { Text("Invites only from there: \(proposal.domains.formatted(.list(type: .and))).") }
+                if proposal.inOtherFolders > 0 { Text("\(proposal.inOtherFolders) more match but are in other folders, so they are left alone.") }
+            }
+        }
+        .font(AppFont.text(12)).foregroundStyle(AppColor.ink3)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(_ item: OrganizeAsk.Item) -> some View {
+        HStack(alignment: .top, spacing: AppMetric.s) {
+            Toggle("", isOn: Binding(get: { ticked.contains(item.id) },
+                                     set: { if $0 { ticked.insert(item.id) } else { ticked.remove(item.id) } }))
+                .toggleStyle(.checkbox).labelsHidden()
+                .accessibilityLabel(item.title)
+            TapButton(action: { onOpen(item.id) }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(AppFont.text(14, weight: .medium)).foregroundStyle(AppColor.ink)
+                    Text(item.date.formatted(date: .abbreviated, time: .omitted)).uiLabel(10, color: AppColor.ink3)
+                    Text(Self.reasons(item)).font(AppFont.text(12)).foregroundStyle(AppColor.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Open \(item.title)")
+        }
+        .padding(.vertical, 6)
+    }
+
+    /// "Heard: Len, Rado. Invited: blits.ai. Only one sign, so not ticked."
+    static func reasons(_ item: OrganizeAsk.Item) -> String {
+        let heard = item.evidence.filter { $0.kind == .voice }.map(\.value)
+        let invited = item.evidence.filter { $0.kind == .domain }.map(\.value)
+        var parts: [String] = []
+        if !heard.isEmpty { parts.append(String(localized: "Heard: \(heard.formatted(.list(type: .and)))", comment: "Reason a meeting is proposed for a folder: voices heard in it")) }
+        if !invited.isEmpty { parts.append(String(localized: "Invited: \(invited.formatted(.list(type: .and)))", comment: "Reason a meeting is proposed for a folder: companies on the invite")) }
+        if !item.strong { parts.append(String(localized: "Only one sign, so not ticked.", comment: "A proposed meeting with a single reason is left unticked")) }
+        if let folder = item.currentFolder { parts.append(String(localized: "Now in \(folder).", comment: "The folder a proposed meeting is in now")) }
+        return parts.joined(separator: " ")
     }
 }

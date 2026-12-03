@@ -66,9 +66,17 @@ struct LibraryView: View {
             .background(AppColor.base)
         }
         .onAppear {
-            if selection == nil, let id = container.librarySelection {
+            if container.askPending {
+                // Asked in Settings: the answer takes the pane, not the last recording.
+                selection = nil
+                sendPendingAsk()
+            } else if selection == nil, let id = container.librarySelection {
                 selection = try? container.repository.get(id: id)
             }
+        }
+        .onChange(of: container.libraryAskRequested) {
+            selection = nil
+            sendPendingAsk()
         }
         .onChange(of: selection?.id) { _, id in
             container.librarySelection = id
@@ -128,6 +136,14 @@ struct LibraryView: View {
 
     private var ask: MeetingAskSession { container.meetingAsk }
 
+    /// A request typed in Settings that was about the meetings.
+    private func sendPendingAsk() {
+        guard container.askPending else { return }
+        container.askPending = false
+        ask.submit(container: container,
+                   includeArchived: UserDefaults.standard.bool(forKey: MeetingAskPane.includeArchiveKey))
+    }
+
     @ViewBuilder private var askPane: some View {
         if let opened = ask.opened, let rec = try? container.repository.get(id: opened.id), !rec.isDeleted {
             VStack(spacing: 0) {
@@ -145,13 +161,22 @@ struct LibraryView: View {
             }
         } else {
             MeetingAskPane(ask: ask, hasArchive: all.contains(where: \.isArchived), onSubmit: {
-                ask.ask(store: container.modelContainer, factory: container.backendFactory,
-                        me: TranscriptionRunner.meName(UserDefaults.standard.string(forKey: "ui.myName")),
-                        includeArchived: UserDefaults.standard.bool(forKey: MeetingAskPane.includeArchiveKey))
+                ask.submit(container: container,
+                           includeArchived: UserDefaults.standard.bool(forKey: MeetingAskPane.includeArchiveKey))
             }, onOpen: { source in
                 ask.opened = (source.passage.recordingID, source.passage.start)
             }, onClose: {
                 ask.isOpen = false
+            }, onOpenRecording: { id in
+                ask.opened = (id, 0)
+            }, onApplyOrganize: { proposal in
+                ask.applyOrganize(proposal, repository: container.repository)
+            }, onUndoOrganize: { undo in
+                ask.undoOrganize(undo, repository: container.repository)
+            }, onApplySettings: { changes in
+                ask.applySettings(changes, container: container)
+            }, onUndoSettings: { snapshot in
+                ask.undoSettings(snapshot, container: container)
             })
         }
     }

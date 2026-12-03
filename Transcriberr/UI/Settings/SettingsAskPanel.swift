@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where an "ask to change a setting" request stands.
-enum SettingsAskPhase: Equatable {
+nonisolated enum SettingsAskPhase: Equatable {
     case idle
     case thinking(request: String)
     case proposal(request: String, SettingsAskResult)

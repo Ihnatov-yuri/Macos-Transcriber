@@ -76,6 +76,8 @@ func usage() {
       transcriberrcli gentest              text model smoke test (three concurrent generations)
       transcriberrcli dictstyle <message|letter|bullets|all> <text|@file>  dictation rewrite styles on a draft (local text model)
       transcriberrcli ask <question> [--include-archive]  ask your meetings, on-device (read-only)
+      transcriberrcli organize <request>   which recordings belong in a folder or tag, with the evidence (read-only;
+                                           nothing is moved), e.g. organize "put the missing meetings in Blits"
       transcriberrcli models [download <id>]  the text models: installed or not; download one
       transcriberrcli textbench <calls.jsonl> [model-id]
                                             replay logged text calls on a text model; JSON timing lines
@@ -557,6 +559,33 @@ func cmdAsk(_ question: String, includeArchived: Bool = false) async -> Int32 {
         return 0
     } catch {
         print("[ask] ❌ \(error)")
+        return 1
+    }
+}
+
+/// What Ask would propose for a request such as "add the missing meetings to
+/// Blits": the evidence and the list, read-only.
+func cmdOrganize(_ request: String) -> Int32 {
+    do {
+        let service = try KBService.openReadOnly()
+        let known = try service.organizeContext()
+        guard case .organize(let target) = OrganizeAsk.route(request, folders: known.folders, tags: known.tags) else {
+            print("[organize] the request names no folder or tag it could file into. Folders: \(known.folders.map(\.name).joined(separator: ", "))")
+            return 1
+        }
+        let me = TranscriptionRunner.meName(UserDefaults.standard.string(forKey: "ui.myName"))
+        let proposal = OrganizeAsk.propose(facts: known.facts, target: target, me: me)
+        print("target: \(proposal.target.name) (\(proposal.members) recordings)")
+        print("people: \(proposal.people.joined(separator: ", "))")
+        print("companies: \(proposal.domains.joined(separator: ", "))")
+        for item in proposal.items {
+            let why = item.evidence.map { "\($0.kind == .voice ? "voice" : "invite"): \($0.value)" }.joined(separator: "; ")
+            print("\(item.strong ? "+" : "?") \(item.date.formatted(date: .abbreviated, time: .omitted)) \(item.title) — \(why)")
+        }
+        print("[organize] \(proposal.items.filter(\.strong).count) strong, \(proposal.items.filter { !$0.strong }.count) weak, \(proposal.inOtherFolders) more sit in other folders")
+        return 0
+    } catch {
+        print("[organize] ❌ \(error)")
         return 1
     }
 }
@@ -1058,6 +1087,10 @@ func main() async -> Int32 {
         let words = rest.filter { $0 != "--include-archive" }
         guard !words.isEmpty else { usage(); return 64 }
         return await cmdAsk(words.joined(separator: " "), includeArchived: rest.contains("--include-archive"))
+    case "organize":
+        let words = Array(args.dropFirst(2))
+        guard !words.isEmpty else { usage(); return 64 }
+        return cmdOrganize(words.joined(separator: " "))
     case "textbench":
         guard args.count > 2 else { usage(); return 64 }
         return await cmdTextBench(calls: args[2], modelID: args.count > 3 ? args[3] : nil)

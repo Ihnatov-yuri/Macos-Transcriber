@@ -6,6 +6,17 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.12.0
+
+Ask is one box: it answers questions, files meetings into a folder or under a tag, and changes settings.
+
+- Ask can file meetings. "Put the missing meetings in Blits" looks at who is heard in the recordings already in that folder and whose invites they carry, then lists the unfiled recordings that match, each with its reasons: the voices heard and the companies invited.
+- Nothing moves until you confirm. Recordings with two or more reasons are ticked, recordings with one are shown unticked, and Undo puts each one back. Recordings in other folders, the Archive and the dictation history are never touched.
+- The same request can name a tag you already use instead of a folder: "tag the missing meetings as Clients".
+- Changing a setting works in the same box. "Turn off the echo filter" shows the change and asks first, as it did in Settings. A request typed in Settings that is about your meetings opens Ask in the Library.
+- Ask understands requests in English, Ukrainian and Dutch.
+- transcriberrcli organize "<request>" prints what Ask would propose, without moving anything.
+
 ## 5.11.0
 
 An Archive for recordings you no longer work with, such as a past job, and mute following that works in Teams.

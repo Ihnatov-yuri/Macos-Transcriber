@@ -105,6 +105,8 @@ The You page measures how you speak in meetings, per language: talk share agains
 
 The Ask button in the Library answers a question from all your transcripts, in English or Ukrainian, on the Mac. The text model turns the question into search words in both languages, the best passages are ranked, and the model answers from them. Every claim links to the moment it was said, and when the recordings don't answer the question, it says so. A question about a person ("what did Anna say last week?") reads only that person's lines from those dates. The ordinary Find field stays as it was.
 
+The same box also files meetings and changes settings. "Put the missing meetings in Blits" learns from the recordings already in that folder, whose voices are heard in them and whose companies are on their invites, and lists the unfiled recordings that match, each with its reasons. "Turn off the echo filter" lists the setting it would change. Nothing changes until you confirm, and both can be undone. `transcriberrcli organize "<request>"` prints the list without moving anything.
+
 ## Your library as a knowledge base
 
 `transcriberrcli` ships next to the app. Its `kb` commands (`list`, `search`, `get`, `outputs`, `folders`, `tags`, `stats`) print the library as versioned JSON, and `transcriberrcli mcp` runs an MCP server with the same six tools (`kb_list`, `kb_search`, `kb_get_transcript`, `kb_get_outputs`, `kb_folders_tags`, `kb_stats`). Both open the store with saving disabled, so they can read while the app is running and can never change or migrate anything. Transcripts come back clean or verbatim, as you ask.

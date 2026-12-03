@@ -451,7 +451,7 @@ enum SettingAccessors {
 
 // MARK: - A proposed change
 
-struct SettingChange: Identifiable, Equatable {
+nonisolated struct SettingChange: Identifiable, Equatable {
     let key: String
     let label: String
     let from: String
@@ -465,7 +465,7 @@ struct SettingChange: Identifiable, Equatable {
 }
 
 /// What came back from the model, checked against the catalog.
-struct SettingsAskResult: Equatable {
+nonisolated struct SettingsAskResult: Equatable {
     var changes: [SettingChange] = []
     /// Settings the request named that already have that value.
     var unchanged: [String] = []
@@ -630,7 +630,7 @@ enum SettingsAsk {
 
     /// What Undo needs: the value of every key the changes touched (their
     /// coupled keys included), taken before they were applied.
-    struct Snapshot: Equatable {
+    nonisolated struct Snapshot: Equatable {
         let values: [(key: String, value: String)]
         static func == (a: Snapshot, b: Snapshot) -> Bool {
             a.values.map(\.key) == b.values.map(\.key) && a.values.map(\.value) == b.values.map(\.value)

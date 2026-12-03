@@ -59,6 +59,7 @@ struct AppShell: View {
             }
             .onChange(of: container.modelsPaneRequested) { _, _ in section = .settings }
             .onChange(of: container.peoplePaneRequested) { _, _ in section = .people }
+            .onChange(of: container.libraryAskRequested) { _, _ in section = .library }
             .task {
                 // A beat after the window settles, once, until answered.
                 guard container.updates.needsConsent else { return }

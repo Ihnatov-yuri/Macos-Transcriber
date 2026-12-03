@@ -67,6 +67,14 @@ struct KBService {
         try MeetingAsk.lines(context: ModelContext(container), includeArchived: includeArchived)
     }
 
+    /// What "put the missing meetings in a folder" learns from (read-only).
+    func organizeContext() throws -> (facts: [OrganizeAsk.Fact], folders: [(id: UUID, name: String)], tags: [String]) {
+        let context = ModelContext(container)
+        let folders = try context.fetch(FetchDescriptor<Folder>()).map { (id: $0.id, name: $0.name) }
+        let tags = try context.fetch(FetchDescriptor<Tag>()).map(\.name)
+        return (try OrganizeAsk.facts(context: context), folders, tags)
+    }
+
     private var storeURL: URL {
         container.configurations.first?.url ?? Self.defaultStoreURL()
     }

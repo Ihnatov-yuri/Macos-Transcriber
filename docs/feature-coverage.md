@@ -117,6 +117,8 @@ The e2e script prints one line per check (`PASS`, `FAIL` or `SKIP`, with a reaso
 | 79 | Dictation history kept in the Library | `Dictation/DictationController.swift`, `DictationSettings.keepHistory` | `FolderTagTests.swift`: `testDictationIsNotAFolderName` | NOT-AUTOMATABLE: a dictation needs the microphone | unit (folder rule) + manual |
 | 80 | Live preview while speaking | `Dictation/DictationController.swift` (`livePreview`) | none | NOT-AUTOMATABLE: microphone and UI | manual |
 | 81 | Speech gate, automatic gain, Apple voice processing for dictation | `Dictation/UtteranceCapture.swift`, `Audio/VoiceProcessedMic.swift` | `DictationTextTests.swift`: `testSpeechGate`, `testAutoGainBoostsQuietOnly`; `VoiceProcessedMicTests.swift` (all) | UNIT | unit |
+| 101 | Voice edit of selected text (edit key, local model only, pasted only when the selection is unchanged) | `Dictation/SelectionEdit.swift`, `Dictation/DictationController.swift` (`beginEdit`, `applyEdit`, `deliverEdit`), `Dictation/FocusedTextContext.swift` (`readSelection`) | `SelectionEditTests.swift` (all) | UNIT | unit + self-test (`TRANSCRIBERR_SELFTEST=dictedit`: a real selection, Parakeet and Gemma, ⌘V, and a selection moved mid-edit) + CLI (`transcriberrcli dictedit`) |
+| 102 | Paste Last Dictation and Copy Last Dictation (menu bar, Shortcuts) | `Dictation/DictationController.swift` (`pasteLastDictation`), `Dictation/DictationIntents.swift` | none | NOT-AUTOMATABLE: pastes into another app | self-test (`TRANSCRIBERR_SELFTEST=dictedit`) |
 
 ### Knowledge base and AI assistants
 
@@ -154,12 +156,12 @@ The e2e script prints one line per check (`PASS`, `FAIL` or `SKIP`, with a reaso
 
 ### Counts
 
-- Features: 100.
-- Coverage UNIT: 72. 9 of them (rows 23, 25, 27, 50, 54, 61, 82, 87 and 96) get their first unit test, or a new one, in `FeatureCoverageTests.swift`.
+- Features: 102.
+- Coverage UNIT: 73. 9 of them (rows 23, 25, 27, 50, 54, 61, 82, 87 and 96) get their first unit test, or a new one, in `FeatureCoverageTests.swift`.
 - Covered by `scripts/ci-e2e.sh`: 32 rows. A push runs 24 of them. Rows 18, 20 and 21 (Whisper, the language probe and Super) need `whisper` from *Run workflow*, and rows 23, 27, 49, 52 and 98 need `gemma`.
 - CLI-only, so no unit test is possible and CI-e2e covers them: 3 (rows 83, 85 and 91).
 - Coverage NONE (automatable but not tested yet): 3 (rows 28, 67 and 84).
-- NOT-AUTOMATABLE: 22. Of these, 10 rest on the manual checklist alone: rows 14, 71, 75, 76, 77, 78, 80, 90, 95 and 100. The other 12 also have unit or CI-e2e checks on the part that can run headless.
+- NOT-AUTOMATABLE: 23. Of these, 10 rest on the manual checklist alone: rows 14, 71, 75, 76, 77, 78, 80, 90, 95 and 100. The other 13 also have unit or CI-e2e checks on the part that can run headless.
 
 ## What CI-e2e does not prove
 

@@ -166,6 +166,7 @@ nonisolated final class DictationSettings: @unchecked Sendable {
     private let defaults = UserDefaults.standard
     private enum Key {
         static let hotkey            = "dictation.hotkey"
+        static let editHotkey        = "dictation.editHotkey"
         static let mode              = "dictation.mode"
         static let engine            = "dictation.engine"
         static let languages         = "dictation.languages"
@@ -198,6 +199,12 @@ nonisolated final class DictationSettings: @unchecked Sendable {
     }
 
     var hotkey: Hotkey { didSet { defaults.set(hotkey.rawValue, forKey: Key.hotkey) } }
+    /// Edit by voice: hold this key with text selected and say the change.
+    /// Off by default, and never the dictation key itself.
+    var editHotkey: Hotkey { didSet { defaults.set(editHotkey.rawValue, forKey: Key.editHotkey) } }
+    /// The edit key that is in use: off when it is the dictation key.
+    var activeEditHotkey: Hotkey { Self.effectiveEditKey(editHotkey, dictation: hotkey) }
+    static func effectiveEditKey(_ edit: Hotkey, dictation: Hotkey) -> Hotkey { edit == dictation ? .off : edit }
     var mode: Mode { didSet { defaults.set(mode.rawValue, forKey: Key.mode) } }
     /// Speech engine for dictation. Anything `supportsLive` — batch decode of
     /// one utterance is even cheaper than a live chunk.
@@ -293,6 +300,7 @@ nonisolated final class DictationSettings: @unchecked Sendable {
 
     init() {
         hotkey = Hotkey(rawValue: defaults.string(forKey: Key.hotkey) ?? "") ?? .rightOption
+        editHotkey = Hotkey(rawValue: defaults.string(forKey: Key.editHotkey) ?? "") ?? .off
         mode = Mode(rawValue: defaults.string(forKey: Key.mode) ?? "") ?? .hold
         engine = BackendFactory.Kind(rawValue: defaults.string(forKey: Key.engine) ?? "") ?? .parakeet
         languages = Set((defaults.array(forKey: Key.languages) as? [String]) ?? ["English"])

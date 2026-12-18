@@ -34,6 +34,10 @@ struct DictationMenu: View {
         if c.phase == .listening {
             Button("Cancel") { c.cancel() }
         }
+        Button("Paste Last Dictation") { Task { await c.pasteLastDictation() } }
+            .disabled(!c.canPasteLast)
+        Button("Copy Last Dictation") { c.copyLastDictation() }
+            .disabled(c.lastDictation == nil)
         Divider()
         Picker("Mode", selection: Binding(get: { s.mode }, set: { s.mode = $0 })) {
             ForEach(DictationSettings.Mode.allCases, id: \.rawValue) { Text($0.label).tag($0) }

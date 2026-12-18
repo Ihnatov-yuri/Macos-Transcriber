@@ -56,10 +56,27 @@ struct CancelDictationIntent: AppIntent {
     }
 }
 
+struct PasteLastDictationIntent: AppIntent {
+    static let title: LocalizedStringResource = "Paste Last Dictation"
+    static let description = IntentDescription("Insert the last dictation again where the cursor is.")
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let c = AppContainer.shared?.dictation else { throw DictationIntentError.notRunning }
+        guard await c.pasteLastDictation() else { throw DictationIntentError.nothingPasted }
+        return .result()
+    }
+}
+
 enum DictationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notRunning
+    case nothingPasted
     var localizedStringResource: LocalizedStringResource {
-        "Transcriberr isn't running yet — open it once, then try again."
+        switch self {
+        case .notRunning: return "Transcriberr isn't running yet — open it once, then try again."
+        case .nothingPasted: return "Nothing was pasted: no dictation yet, a dictation is still running, or the cursor is in a password field."
+        }
     }
 }
 
@@ -84,6 +101,12 @@ struct TranscriberrShortcuts: AppShortcutsProvider {
             phrases: ["Stop dictation in \(.applicationName)"],
             shortTitle: "Stop & Insert",
             systemImageName: "text.cursor"
+        )
+        AppShortcut(
+            intent: PasteLastDictationIntent(),
+            phrases: ["Paste last dictation in \(.applicationName)"],
+            shortTitle: "Paste Last Dictation",
+            systemImageName: "doc.on.clipboard"
         )
         AppShortcut(
             intent: CancelDictationIntent(),

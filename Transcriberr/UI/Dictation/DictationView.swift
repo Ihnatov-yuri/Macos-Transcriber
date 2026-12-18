@@ -213,6 +213,9 @@ struct DictationView: View {
                 option(String(localized: "Hotkey", comment: "Dictation option: the key that starts dictation"),
                        s.hotkey.glyph, active: s.hotkey != .off,
                        hint: String(localized: "modifier key that\nstarts dictation")) { cycleHotkey(s) }
+                option(String(localized: "Edit key", comment: "Dictation option: the key held to change selected text by voice"),
+                       s.activeEditHotkey.glyph, active: s.activeEditHotkey != .off,
+                       hint: String(localized: "hold with text selected,\nsay the change")) { cycleEditHotkey(s) }
                 option(String(localized: "Mode", comment: "Dictation option: hold or toggle the hotkey"),
                        s.mode == .hold
                            ? String(localized: "Hold", comment: "Dictation mode value: hold the key while speaking")
@@ -291,6 +294,15 @@ struct DictationView: View {
     private func cycleHotkey(_ s: DictationSettings) {
         let opts = DictationSettings.Hotkey.allCases
         if let i = opts.firstIndex(of: s.hotkey) { s.hotkey = opts[(i + 1) % opts.count] }
+    }
+
+    /// Off, then every key but the dictation key and Right ⇧ (held to
+    /// type capitals over a selection, it would open the mic every time).
+    private func cycleEditHotkey(_ s: DictationSettings) {
+        let opts = DictationSettings.Hotkey.allCases.filter { ($0 != s.hotkey || $0 == .off) && $0 != .rightShift }
+        let current = s.activeEditHotkey
+        if let i = opts.firstIndex(of: current) { s.editHotkey = opts[(i + 1) % opts.count] }
+        else { s.editHotkey = .off }
     }
 
     private func cycleLanguage(_ s: DictationSettings) {

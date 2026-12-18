@@ -75,6 +75,7 @@ func usage() {
       transcriberrcli brief <file>         the meeting brief for a transcript
       transcriberrcli gentest              text model smoke test (three concurrent generations)
       transcriberrcli dictstyle <message|letter|bullets|all> <text|@file>  dictation rewrite styles on a draft (local text model)
+      transcriberrcli dictedit "<instruction>" <text|@file>  edit-by-voice on a selection (local text model, the app's prompt and guard)
       transcriberrcli ask <question> [--include-archive]  ask your meetings, on-device (read-only)
       transcriberrcli organize <request>   which recordings belong in a folder or tag, with the evidence (read-only;
                                            nothing is moved), e.g. organize "put the missing meetings in Blits"
@@ -625,6 +626,40 @@ func cmdGenTest() async -> Int32 {
     }
 }
 
+/// Edit by voice on a selection with the local text model: the same prompt,
+/// tidy-up and guard the app uses. `text` is the selection, or @path.
+/// Exit 0 when the edit would be pasted, 1 when the app would refuse it.
+func cmdDictEdit(instruction: String, text: String) async -> Int32 {
+    var selection = text
+    if text.hasPrefix("@") {
+        guard let read = try? String(contentsOfFile: String(text.dropFirst()), encoding: .utf8) else {
+            print("[dictedit] cannot read \(text.dropFirst())"); return 66
+        }
+        selection = read
+    }
+    guard SelectionEdit.fits(selection) else {
+        print("[dictedit] the selection must be 1–\(SelectionEdit.maxSelectionCharacters) characters"); return 64
+    }
+    let backend = BackendFactory(prompts: PromptStore(), apiKeys: APIKeyStore()).backend(for: .localText)
+    do {
+        print("[dictedit] loading \(ModelCatalog.selected(.general).name)…")
+        try await backend.load(modelPath: nil)
+        let t0 = Date()
+        let out = try await backend.generateText(
+            systemInstruction: SelectionEdit.systemPrompt,
+            userMessage: SelectionEdit.userPrompt(selection: selection, instruction: instruction),
+            maxTokens: SelectionEdit.maxTokens(forSelection: selection))
+        let edited = SelectionEdit.tidy(out, selection: selection)
+        let verdict = SelectionEdit.judge(selection: selection, instruction: instruction, edited: edited)
+        print("== \(String(format: "%.1f", Date().timeIntervalSince(t0)))s · \(selection.count) → \(edited.count) chars · \(verdict)")
+        print(SelectionEdit.preservingEdges(of: selection, edited))
+        return verdict == .accept ? 0 : 1
+    } catch {
+        print("[dictedit] ❌ \(error)")
+        return 1
+    }
+}
+
 /// Dictation styles on a draft with the local text model: the same prompt
 /// and guard the app uses. `style` is message, letter, bullets or all;
 /// `text` is the draft, or @path to read it from a file.
@@ -1079,6 +1114,9 @@ func main() async -> Int32 {
         return await cmdVad(Array(args.dropFirst(2)))
     case "gentest":
         return await cmdGenTest()
+    case "dictedit":
+        guard args.count > 3 else { usage(); return 64 }
+        return await cmdDictEdit(instruction: args[2], text: Array(args.dropFirst(3)).joined(separator: " "))
     case "dictstyle":
         guard args.count > 3 else { usage(); return 64 }
         return await cmdDictStyle(style: args[2], text: Array(args.dropFirst(3)).joined(separator: " "))

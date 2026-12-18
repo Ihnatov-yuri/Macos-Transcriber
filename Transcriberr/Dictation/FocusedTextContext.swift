@@ -64,6 +64,89 @@ enum FocusedTextContext {
         return alignedTail(of: text, from: start - lead)
     }
 
+    /// What the focused field has selected, for an edit by voice.
+    enum Selection: Equatable {
+        /// The selected text, read through Accessibility.
+        case text(String)
+        /// The field says nothing is selected (a caret only).
+        case empty
+        /// The app does not expose its selection (many Electron apps,
+        /// terminals, some web views).
+        case unavailable
+    }
+
+    /// The selection with the element it lives in, read in one go.
+    struct SelectionRead {
+        let selection: Selection
+        /// The focused element: an edit is pasted only while the same
+        /// element still has the focus.
+        let element: AXUIElement?
+        /// The element accepts text. Read-only text (a received email, a
+        /// web page, a PDF) exposes its selection too, but a ⌘V there
+        /// does nothing.
+        let editable: Bool
+        /// Where the selection sits in the element, when the app says: the
+        /// same words selected elsewhere (a second "Friday") are not the
+        /// selection the edit was written for.
+        var range: CFRange? = nil
+    }
+
+    @MainActor
+    static func selection() -> Selection { readSelection().selection }
+
+    @MainActor
+    static func readSelection() -> SelectionRead {
+        let none = SelectionRead(selection: .unavailable, element: nil, editable: false)
+        guard HotkeyMonitor.isTrusted() else { return none }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, DictationContext.axTimeout)
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+              let focusedRef, CFGetTypeID(focusedRef) == AXUIElementGetTypeID()
+        else { return none }
+        let element = focusedRef as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, DictationContext.axTimeout)
+        let editable = isSettable(element, kAXSelectedTextAttribute) || isSettable(element, kAXValueAttribute)
+
+        // The range first: an app that reports a zero-length range has no
+        // selection, whatever its selected-text attribute says.
+        var rangeRef: CFTypeRef?
+        var range: CFRange?
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+           let rangeRef, CFGetTypeID(rangeRef) == AXValueGetTypeID() {
+            var r = CFRange()
+            if AXValueGetValue(rangeRef as! AXValue, .cfRange, &r) { range = r }
+        }
+        if let range, range.length == 0 {
+            return SelectionRead(selection: .empty, element: element, editable: editable, range: range)
+        }
+        var textRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &textRef) == .success,
+           let text = textRef as? String {
+            // Empty text with a non-empty range: the app reports the range
+            // but not the text. Unknown, not "nothing selected".
+            let sel: Selection = !text.isEmpty ? .text(text) : (range == nil ? .empty : .unavailable)
+            return SelectionRead(selection: sel, element: element, editable: editable, range: range)
+        }
+        return SelectionRead(selection: .unavailable, element: element, editable: editable, range: range)
+    }
+
+    private static func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
+    }
+
+    /// Chromium and Electron apps (Slack, Discord, Notion, VS Code, Chrome)
+    /// build their Accessibility tree only once something asks for it; until
+    /// then they expose no selection. Asked once per edit in such an app;
+    /// the next read, a moment later, sees the selection.
+    @MainActor
+    static func requestAccessibilityTree(pid: pid_t) {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, DictationContext.axTimeout)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+
     /// UTF-16 units read before the window, to find a character boundary.
     static let alignmentSlack = 8
 

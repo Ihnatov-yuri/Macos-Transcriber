@@ -206,11 +206,15 @@ struct DictationHUDView: View {
             guard controller.micOpen else { return String(localized: "Opening mic", comment: "Dictation HUD status") }
             let t = Int(controller.capture.elapsedSeconds)
             let time = String(format: "%d:%02d", t / 60, t % 60)
+            if controller.isEditing {
+                return String(localized: "Say the change · \(time)", comment: "Dictation HUD status while editing a selection by voice; the value is the elapsed time")
+            }
             return controller.pendingPasses > 0
                 ? String(localized: "Listening · \(time) · writing…", comment: "Dictation HUD status; the value is the elapsed time, e.g. 0:12")
                 : String(localized: "Listening · \(time)", comment: "Dictation HUD status; the value is the elapsed time, e.g. 0:12")
         case .transcribing:
             if let style = controller.restyling { return style.workingLabel }
+            if controller.isEditing { return String(localized: "Changing the selection", comment: "Dictation HUD status: the text model is editing the selected text") }
             return controller.activeMode == .smart
                 ? String(localized: "Recognizing · formatting", comment: "Dictation HUD status")
                 : String(localized: "Recognizing", comment: "Dictation HUD status")

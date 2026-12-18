@@ -7196,6 +7196,40 @@
         }
       }
     },
+    "Changed — ⌘Z in the app undoes it": {
+      "comment": "Dictation HUD: the selection was replaced by the edit",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змінено — ⌘Z у програмі скасує зміну"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewijzigd — ⌘Z in de app maakt het ongedaan"
+          }
+        }
+      }
+    },
+    "Changing the selection": {
+      "comment": "Dictation HUD status: the text model is editing the selected text",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змінюю виділене"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selectie wordt aangepast"
+          }
+        }
+      }
+    },
     "Check again": {
       "localizations": {
         "uk": {
@@ -8046,6 +8080,22 @@
         }
       }
     },
+    "Copy Last Dictation": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопіювати останнє диктування"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieer laatste dictaat"
+          }
+        }
+      }
+    },
     "Copy as text": {
       "localizations": {
         "uk": {
@@ -8219,6 +8269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kan de audiotap niet installeren: %@"
+          }
+        }
+      }
+    },
+    "Couldn't make that change — the selection is as it was": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося внести цю зміну — виділене без змін"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die wijziging lukte niet — de selectie is ongewijzigd"
           }
         }
       }
@@ -9522,6 +9588,22 @@
         }
       }
     },
+    "Download the text model in Settings to edit by voice": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Щоб змінювати текст голосом, завантажте текстову модель у Налаштуваннях"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download het tekstmodel in Instellingen om met je stem te bewerken"
+          }
+        }
+      }
+    },
     "Download the text model in Settings to rewrite": {
       "localizations": {
         "uk": {
@@ -10030,6 +10112,23 @@
         }
       }
     },
+    "Edit key": {
+      "comment": "Dictation option: the key held to change selected text by voice",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клавіша змін"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewerktoets"
+          }
+        }
+      }
+    },
     "Edit segment": {
       "localizations": {
         "uk": {
@@ -10058,6 +10157,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wijzig tekst…"
+          }
+        }
+      }
+    },
+    "Editing by voice doesn't work in a terminal": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зміни голосом не працюють у терміналі"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewerken met je stem werkt niet in een terminal"
+          }
+        }
+      }
+    },
+    "Editing by voice is off in password fields": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зміни голосом вимкнено в полях пароля"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewerken met je stem staat uit in wachtwoordvelden"
           }
         }
       }
@@ -12857,6 +12988,22 @@
         }
       }
     },
+    "Insert the last dictation again where the cursor is.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ще раз вставити останнє диктування там, де курсор."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg het laatste dictaat opnieuw in waar de cursor staat."
+          }
+        }
+      }
+    },
     "Inserted": {
       "comment": "Dictation HUD status: the text was typed into the app",
       "localizations": {
@@ -13569,6 +13716,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Talen per engine"
+          }
+        }
+      }
+    },
+    "Last dictation copied": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останнє диктування скопійовано"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste dictaat gekopieerd"
           }
         }
       }
@@ -17701,6 +17864,22 @@
         }
       }
     },
+    "Not pasted into a password field": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вставлено в поле пароля"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet geplakt in een wachtwoordveld"
+          }
+        }
+      }
+    },
     "Not recorded yet. A 30-second reading lets meetings tell your speech from the call's.": {
       "localizations": {
         "uk": {
@@ -17729,6 +17908,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niets toegevoegd."
+          }
+        }
+      }
+    },
+    "Nothing dictated yet": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ще нічого не продиктовано"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niets gedicteerd"
           }
         }
       }
@@ -17942,6 +18137,22 @@
         }
       }
     },
+    "Nothing to change — the selection is as it was": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нічого змінювати — виділене без змін"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets te wijzigen — de selectie is ongewijzigd"
+          }
+        }
+      }
+    },
     "Nothing to measure yet": {
       "localizations": {
         "uk": {
@@ -18034,6 +18245,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Er kwam niets bruikbaars uit de opnames, dus de stem van %@ is ongewijzigd."
+          }
+        }
+      }
+    },
+    "Nothing was pasted: no dictation yet, a dictation is still running, or the cursor is in a password field.": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нічого не вставлено: ще немає диктування, диктування ще триває або курсор у полі пароля."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is niets geplakt: nog geen dictaat, er loopt nog een dictaat, of de cursor staat in een wachtwoordveld."
           }
         }
       }
@@ -18963,6 +19190,22 @@
         }
       }
     },
+    "Password field — the edit is in the Dictate pad": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле пароля — зміна на екрані «Диктування»"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wachtwoordveld — de wijziging staat in het dicteerscherm"
+          }
+        }
+      }
+    },
     "Password field — the text is in the Dictate pad": {
       "localizations": {
         "uk": {
@@ -19007,6 +19250,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eerdere doelen"
+          }
+        }
+      }
+    },
+    "Paste Last Dictation": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставити останнє диктування"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plak laatste dictaat"
           }
         }
       }
@@ -22243,6 +22502,23 @@
         }
       }
     },
+    "Say the change · %@": {
+      "comment": "Dictation HUD status while editing a selection by voice; the value is the elapsed time",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скажіть, що змінити · %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeg de wijziging · %@"
+          }
+        }
+      }
+    },
     "Scanning the library…": {
       "localizations": {
         "uk": {
@@ -22383,6 +22659,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gezien: %@. Tik om te starten, tik om te stoppen — of houd hem ingedrukt om te praten."
+          }
+        }
+      }
+    },
+    "Select the text to change first, then hold the edit key": {
+      "comment": "Dictation HUD: the edit key was held with nothing selected",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спершу виділіть текст, потім утримуйте клавішу змін"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecteer eerst de tekst en houd dan de bewerktoets ingedrukt"
           }
         }
       }
@@ -25264,6 +25557,22 @@
         }
       }
     },
+    "That sounded like a question — the answer is in the Dictate pad": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Це схоже на запитання — відповідь на екрані «Диктування»"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat klonk als een vraag — het antwoord staat in het dicteerscherm"
+          }
+        }
+      }
+    },
     "That speaker is no longer in the recording; it was transcribed again.": {
       "localizations": {
         "uk": {
@@ -26227,6 +26536,55 @@
         }
       }
     },
+    "The selection changed — the edit is in the Dictate pad": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Виділене змінилося — зміна на екрані «Диктування»"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De selectie is veranderd — de wijziging staat in het dicteerscherm"
+          }
+        }
+      }
+    },
+    "The selection holds a picture or an attachment, which an edit would delete": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У виділеному є зображення або вкладення, і зміна їх видалила б"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De selectie bevat een afbeelding of bijlage, die een wijziging zou wissen"
+          }
+        }
+      }
+    },
+    "The selection is too long to change by voice (6,000 characters at most)": {
+      "comment": "Dictation HUD: edit by voice refused a long selection",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Виділене задовге для змін голосом (щонайбільше 6 000 символів)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De selectie is te lang om met je stem te wijzigen (hooguit 6.000 tekens)"
+          }
+        }
+      }
+    },
     "The settings most people change": {
       "localizations": {
         "uk": {
@@ -26336,6 +26694,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Het tekstmodel is bezig — probeer het zo opnieuw"
+          }
+        }
+      }
+    },
+    "The text model is busy — try the edit again in a moment": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текстова модель зайнята — спробуйте зміну за хвилину"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het tekstmodel is bezig — probeer de wijziging zo opnieuw"
           }
         }
       }
@@ -26742,6 +27116,23 @@
         }
       }
     },
+    "This app doesn't show its selection to Transcriberr, so it can't be changed by voice": {
+      "comment": "Dictation HUD: the app does not expose its selected text through Accessibility",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ця програма не показує Transcriberr виділений текст, тож змінити його голосом не вийде"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app laat Transcriberr de selectie niet zien, dus die kan niet met je stem worden gewijzigd"
+          }
+        }
+      }
+    },
     "This is the latest version.": {
       "localizations": {
         "uk": {
@@ -26994,6 +27385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze spreker heeft %lld s spraak zonder dat iemand erdoorheen praat; er is minstens %lld s nodig om een stem te leren."
+          }
+        }
+      }
+    },
+    "This text can't be changed here — the edit is in the Dictate pad": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тут цей текст не можна змінити — зміна на екрані «Диктування»"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze tekst kan hier niet worden gewijzigd — de wijziging staat in het dicteerscherm"
           }
         }
       }
@@ -29271,6 +29678,22 @@
         }
       }
     },
+    "You switched apps — the edit is in the Dictate pad": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ви перейшли в іншу програму — зміна на екрані «Диктування»"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je bent van app gewisseld — de wijziging staat in het dicteerscherm"
+          }
+        }
+      }
+    },
     "Your benchmark": {
       "localizations": {
         "uk": {
@@ -29999,6 +30422,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "ingedrukt houden om te praten,\nloslaten om in te voegen"
+          }
+        }
+      }
+    },
+    "hold with text selected,\nsay the change": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "утримуйте з виділеним текстом,\nскажіть, що змінити"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "houd ingedrukt met tekst geselecteerd,\nzeg de wijziging"
           }
         }
       }

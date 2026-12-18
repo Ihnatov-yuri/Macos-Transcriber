@@ -89,6 +89,8 @@ Before anything is pasted the text goes through the same cleanup as the transcri
 
 ![How a dictated passage goes from key press to pasted text](docs/images/dictation-flow.svg)
 
+Selected text can be changed by voice. Pick an edit key on the Dictate screen, select text in any app, hold the key and say the change: "make it shorter", "translate to Dutch", "turn this into bullets". The local text model rewrites the selection, never a cloud one, and the result is pasted only when the same field still has the same text selected; otherwise it goes to the Dictate pad. Paste Last Dictation, in the menu bar item and in Shortcuts, puts what you last dictated at the cursor again.
+
 Dictation needs the Microphone, Accessibility and Input Monitoring permissions once; the Dictate screen walks through them and shows the last key event it saw, so a hotkey that does nothing is easy to diagnose. There are Shortcuts actions, a menu bar item, a floating status strip, optional history saved as ordinary recordings, and a URL scheme (`transcriberr://dictate/start`, `/stop`, `/toggle`, `/cancel`) for Raycast or a Stream Deck. Text from a session a link starts always goes to the Dictate screen, never into another app, since any app or web page can open the link; Settings › Dictation can turn the links off.
 
 ## People

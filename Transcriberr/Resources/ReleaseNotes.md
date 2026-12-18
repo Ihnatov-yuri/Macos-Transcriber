@@ -6,6 +6,17 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.13.0
+
+Change selected text by saying what to change, and paste your last dictation again.
+
+- Voice edit: select text in any app, hold the edit key and say the change, such as "make it shorter", "translate to Dutch" or "can you make this more formal?". The local text model rewrites the selection and pastes it in its place, and ⌘Z in that app undoes it. Turn it on with Edit key on the Dictate screen; it is off until you pick a key.
+- The selection never leaves this Mac: edits always use the local text model, even when a cloud engine is set for other work.
+- The edit is pasted only when the same field still has the same text selected. If you moved on while it was being written, the result goes to the Dictate pad instead, and the status strip says so. Password fields and terminals are refused.
+- A question about the selection, such as "what does this mean?", changes nothing.
+- Paste Last Dictation and Copy Last Dictation, in the menu bar item, bring back what you last dictated when it landed in the wrong place. Paste Last Dictation is a Shortcuts action too, so it can have its own keyboard shortcut.
+- Transcriberr no longer freezes for most of a second just after it opens. It was reading the whole library on the main thread to find names for the vocabulary.
+
 ## 5.12.0
 
 Ask is one box: it answers questions, files meetings into a folder or under a tag, and changes settings.

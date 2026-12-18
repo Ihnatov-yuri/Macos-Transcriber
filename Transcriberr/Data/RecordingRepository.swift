@@ -7,6 +7,9 @@ import AVFoundation
 /// snapshot built before `replaceSegments(...)` and a JSON sidecar.
 nonisolated final class RecordingRepository: @unchecked Sendable {
     private let context: ModelContext
+    /// The store behind this repository, for reads on a context of their
+    /// own off the main thread.
+    var container: ModelContainer { context.container }
     private let postProcessTracker: AudioPostProcessTracker
 
     init(context: ModelContext, postProcessTracker: AudioPostProcessTracker = AudioPostProcessTracker()) {

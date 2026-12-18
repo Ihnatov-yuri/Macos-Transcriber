@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import Observation
 import Security
+import SwiftData
 
 /// Toggle-mode passes still queued or running, per dictation session.
 nonisolated struct PendingPassCounter: Sendable, Equatable {
@@ -102,6 +103,7 @@ nonisolated final class DictationController: @unchecked Sendable {
         let app: String?          // bundle id of the app pasted into
         let at: Date
         var secret = false         // pasted into a password field
+        var scratchable = true     // false for an edit: ⌘Z, not Backspace
     }
     private var lastInsertion: LastInsertion?
     /// Where the current session's text is going — captured at begin().
@@ -130,6 +132,17 @@ nonisolated final class DictationController: @unchecked Sendable {
     private(set) var padBeforeRewrite: String?
     /// The pad rewrite in progress, if any.
     private(set) var padRewriting: DictationStyle?
+    /// The session the edit key started: an edit of selected text, not a
+    /// dictation. Compared with `sessionID`, so a stale value is harmless.
+    private(set) var editSession: Int?
+    /// The current session edits a selection (HUD and menu wording).
+    var isEditing: Bool { editSession != nil && editSession == sessionID }
+    /// What the last dictation (or pasted edit) inserted, for Paste Last
+    /// Dictation. In memory only, until the app quits, whatever the history
+    /// setting; a password is never remembered.
+    private(set) var lastDictation: String?
+    @ObservationIgnored private var lastDictationSession: Int?
+    @ObservationIgnored private var pastingLast = false
 
     let settings: DictationSettings
     let capture = UtteranceCapture()
@@ -146,6 +159,18 @@ nonisolated final class DictationController: @unchecked Sendable {
     // MARK: - Internals
 
     private var monitor: HotkeyMonitor?
+    /// The edit-by-voice key, when one is set.
+    private var editMonitor: HotkeyMonitor?
+    private var editPressedAt: Date?
+    private var editHoldTimer: Task<Void, Never>?
+    private var editCombo = false
+    /// Why the edit key's press started nothing: said at the release of a
+    /// plain long press.
+    private var editRefusal: String?
+    /// The dictation key went down during an edit hold: its release is not a tap.
+    private var swallowHotkeyRelease = false
+    /// The selection each edit session works on.
+    private var editRequests: [Int: EditRequest] = [:]
     private var hud: DictationHUD?
     private var target: Target = .frontmostApp
     private var startTask: Task<Void, Never>?
@@ -305,6 +330,7 @@ nonisolated final class DictationController: @unchecked Sendable {
     private func watchHotkeySetting() {
         withObservationTracking {
             _ = settings.hotkey
+            _ = settings.editHotkey
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -415,6 +441,15 @@ nonisolated final class DictationController: @unchecked Sendable {
         holdTimer = nil
         monitor?.uninstall()
         monitor = nil
+        editMonitor?.uninstall()
+        editMonitor = nil
+        editPressedAt = nil
+        editCombo = false
+        editRefusal = nil
+        swallowHotkeyRelease = false
+        editHoldTimer?.cancel()
+        editHoldTimer = nil
+        defer { armEditKey() }
         accessibilityTrusted = HotkeyMonitor.isTrusted()
         inputMonitoringGranted = CGPreflightListenEventAccess()
         AppLog.info("dictation", "permissions: accessibility=\(accessibilityTrusted) inputMonitoring=\(inputMonitoringGranted)")
@@ -435,6 +470,17 @@ nonisolated final class DictationController: @unchecked Sendable {
         hotkeyArmed = m.install(keyCode: code)
         hotkeyMechanism = m.mechanism
         monitor = m
+    }
+
+    /// The second monitor, for the edit key. Its own event tap: a combo on
+    /// one key must not cancel a session the other key holds.
+    @MainActor
+    private func armEditKey() {
+        guard let code = settings.activeEditHotkey.keyCode, accessibilityTrusted else { return }
+        let m = HotkeyMonitor(handler: { [weak self] event in
+            Task { @MainActor [weak self] in self?.handleEditHotkey(event) }
+        })
+        if m.install(keyCode: code) { editMonitor = m }
     }
 
     /// Shows the system Accessibility prompt, then polls for a minute so the
@@ -460,6 +506,24 @@ nonisolated final class DictationController: @unchecked Sendable {
     @MainActor
     private func handleHotkey(_ event: HotkeyMonitor.Event) {
         AppLog.info("dictation", "hotkey \(event) · mode=\(settings.mode.rawValue) phase=\(phase)")
+        // The edit key holds this session and its release ends it: the
+        // dictation key must not cut the instruction short. Its release is
+        // swallowed too, also when it comes after the edit ended: in toggle
+        // mode it would read as a tap and start a dictation.
+        if phase == .listening, editSession == sessionID, event != .otherKeyDown {
+            // A press, or the release of a press made just before the edit
+            // key (its hold timer still pending): neither is a tap.
+            Self.gateHotkey(event, duringEdit: true, swallow: &swallowHotkeyRelease)
+            pressedAt = nil
+            comboUsed = true
+            holdTimer?.cancel()
+            return
+        }
+        if Self.gateHotkey(event, duringEdit: false, swallow: &swallowHotkeyRelease) {
+            pressedAt = nil
+            holdTimer?.cancel()
+            return
+        }
         switch event {
         case .pressed:
             pressedAt = Date()
@@ -522,6 +586,7 @@ nonisolated final class DictationController: @unchecked Sendable {
     private var isHeldByHotkey: Bool {
         guard phase == .listening else { return false }
         return holdSessionActive || (settings.mode == .hold && hotkeySession == sessionID)
+            || editSession == sessionID
     }
 
     private func isMessage(_ p: Phase) -> Bool {
@@ -625,7 +690,7 @@ nonisolated final class DictationController: @unchecked Sendable {
     }
 
     @MainActor
-    func begin(target: Target) {
+    func begin(target: Target, edit: Bool = false) {
         guard canBegin else { return }
         lastError = nil
         // `isCapturing` covers a recorder that is still starting (seconds of
@@ -647,10 +712,11 @@ nonisolated final class DictationController: @unchecked Sendable {
         self.target = target
         sessionID &+= 1
         let session = sessionID
+        if edit { editSession = session }
         // Snapshot the destination NOW: the app in front at the key press is
         // the one that gets the text, and its field decides the register.
         if target == .frontmostApp {
-            context = DictationContext.capture(readText: settings.readContext)
+            context = DictationContext.capture(readText: settings.readContext && !edit)
         } else {
             context = DictationContext()
             context.appName = "Transcriberr"
@@ -660,6 +726,11 @@ nonisolated final class DictationController: @unchecked Sendable {
         activeMode = context.isSecure ? .verbatim : (rule?.mode ?? settings.defaultMode)
         if let tone = rule?.tone, tone != .auto { activeTone = tone } else { activeTone = context.inferredTone }
         activeStyle = Self.resolveStyle(settings.style, mode: activeMode, context: context)
+        if edit {
+            // The words are an instruction: no formatting, no style.
+            activeMode = .verbatim
+            activeStyle = .off
+        }
         AppLog.info("dictation", "target \(context.appName ?? "?") [\(context.bundleId ?? "-")] role=\(context.role ?? "-") mode=\(activeMode.rawValue) tone=\(activeTone.rawValue) style=\(activeStyle.rawValue) context=\(context.preceding?.count ?? 0)ch")
         phase = .listening
         lastText = ""
@@ -702,12 +773,14 @@ nonisolated final class DictationController: @unchecked Sendable {
                 // session may be listening by now and must keep its phase.
                 guard self.sessionID == session, self.phase == .listening else { return }
                 self.lastError = error.localizedDescription
+                self.editRequests[session] = nil
                 self.flushLoop?.cancel()
                 self.showMessage(error.localizedDescription)
             }
         }
 
-        if settings.mode == .toggle { startFlushLoop() }
+        // An edit is one instruction, held: never cut at a pause.
+        if settings.mode == .toggle && !edit { startFlushLoop() }
         else { startHoldWatchdog() }
         previewText = ""
         if settings.livePreview { startPreviewLoop() }
@@ -777,6 +850,7 @@ nonisolated final class DictationController: @unchecked Sendable {
                 // Too short to hold a word and nothing delivered earlier:
                 // back to idle without a notice.
                 AppLog.info("dictation", String(format: "session ended with %.2fs of audio — dropped quietly", seconds))
+                self.editRequests[session] = nil
                 // .inserting too: an earlier session's passage may have
                 // landed meanwhile, and nothing else would end that phase.
                 if let problem = self.sessionProblems.removeValue(forKey: session) {
@@ -835,6 +909,7 @@ nonisolated final class DictationController: @unchecked Sendable {
         } else {
             cancelledSessions.insert(sessionID)
             styledDrafts[sessionID] = nil
+            editRequests[sessionID] = nil
         }
         flushLoop?.cancel()
         flushLoop = nil
@@ -938,13 +1013,16 @@ nonisolated final class DictationController: @unchecked Sendable {
         let tone: DictationSettings.Tone
         let style: DictationStyle
         let session: Int
+        /// An edit of selected text: the words are the instruction.
+        let isEdit: Bool
     }
 
     /// Passes run strictly in order (one shared engine, and the text must
     /// arrive in the order it was spoken).
     @MainActor
     private func currentPassage(session: Int) -> Passage {
-        Passage(target: target, context: context, mode: activeMode, tone: activeTone, style: activeStyle, session: session)
+        Passage(target: target, context: context, mode: activeMode, tone: activeTone, style: activeStyle,
+                session: session, isEdit: editSession == session)
     }
 
     @MainActor
@@ -1032,6 +1110,12 @@ nonisolated final class DictationController: @unchecked Sendable {
             AppLog.info("dictation", String(
                 format: "recognized %.1fs → %d chars in %.2fs", seconds, recognized.count,
                 Date().timeIntervalSince(t0)))
+            if passage.isEdit {
+                // Out of the pipeline: the next dictation does not wait for
+                // the text model.
+                Task { @MainActor [weak self] in await self?.applyEdit(instruction: recognized, passage: passage) }
+                return
+            }
             // A session cancelled during recognition must not act either —
             // "scratch that" would still Backspace the previous passage away.
             if settings.spokenCommands, passage.mode != .verbatim, DictationText.isScratchOnly(recognized),
@@ -1078,10 +1162,12 @@ nonisolated final class DictationController: @unchecked Sendable {
             text = cleaned
         } catch {
             AppLog.error("dictation", "recognition failed: \(error.localizedDescription)")
+            editRequests[passage.session] = nil
             lastError = error.localizedDescription
             // Recognition failing must not throw the speech away: with
             // history on, the audio is kept and can be transcribed again.
-            if settings.keepHistory, !passage.context.isSecure, !cancelledSessions.contains(passage.session) {
+            if settings.keepHistory, !passage.context.isSecure, !passage.isEdit,
+               !cancelledSessions.contains(passage.session) {
                 saveHistory(samples: raw, seconds: seconds,
                             text: String(localized: "[Not recognised: transcribe this recording again]"))
             }
@@ -1151,7 +1237,10 @@ nonisolated final class DictationController: @unchecked Sendable {
         sessionCount += 1
         let outcome = deliver(text, passage: passage)
         if final { deliveredSessions.remove(passage.session) } else { deliveredSessions.insert(passage.session) }
-        if !secret { suggestNames(from: text) }
+        if !secret {
+            suggestNames(from: text)
+            rememberLast(text, session: passage.session)
+        }
 
         if settings.keepHistory, !secret {
             saveHistory(samples: raw, seconds: seconds, text: text)
@@ -1329,7 +1418,7 @@ nonisolated final class DictationController: @unchecked Sendable {
                 return
             }
         }
-        guard let last = lastInsertion, Date().timeIntervalSince(last.at) < 180 else {
+        guard let last = lastInsertion, last.scratchable, Date().timeIntervalSince(last.at) < 180 else {
             if final { finalMessage(String(localized: "Nothing to scratch"), session: passage.session) }
             return
         }
@@ -1600,6 +1689,490 @@ nonisolated final class DictationController: @unchecked Sendable {
     /// One line under the pad about the last rewrite that didn't happen.
     private(set) var padNotice: String?
 
+    // MARK: - Edit selected text by voice
+
+    /// The selection an edit session works on, read through Accessibility.
+    /// There is no ⌘C fallback on purpose: a synthetic copy at the key press
+    /// races the user's own ⌘C/⌘X (the key is a modifier too), puts their
+    /// text through clipboard managers, and in editors copies a whole line
+    /// when nothing is selected. Without Accessibility the edit cannot be
+    /// checked before it is pasted, so it is not made.
+    private struct EditRequest {
+        /// Nil when the app had not built its Accessibility tree at the key
+        /// press: read again at the release.
+        let selection: String?
+        let element: AXUIElement?
+        let editable: Bool
+        var range: CFRange? = nil
+    }
+
+    /// The dictation key while an edit holds the session (`duringEdit`), or
+    /// the release that follows it. A press during the edit marks its release
+    /// to be swallowed; that release, during the edit or after it, clears the
+    /// mark. Returns true when the event is consumed. A mark left set would
+    /// swallow the release of the next dictation and leave its mic open.
+    @MainActor @discardableResult
+    static func gateHotkey(_ event: HotkeyMonitor.Event, duringEdit: Bool, swallow: inout Bool) -> Bool {
+        if duringEdit {
+            if event == .pressed { swallow = true }
+            if event == .released { swallow = false }
+            return event != .otherKeyDown
+        }
+        guard event == .released, swallow else { return false }
+        swallow = false
+        return true
+    }
+
+    /// The selection the edit was written for is still the one selected:
+    /// the same words in the same element, at the same place when the app
+    /// reports where (both reads have a range).
+    @MainActor
+    static func selectionStillThere(original: String, originalRange: CFRange?,
+                                    now: FocusedTextContext.Selection, nowRange: CFRange?) -> Bool {
+        guard now == .text(original) else { return false }
+        guard let a = originalRange, let b = nowRange else { return true }
+        return a.location == b.location && a.length == b.length
+    }
+
+    enum EditStart: Equatable { case started, nothingSelected, refused }
+
+    enum EditFailure: Error, Equatable { case modelMissing, busy, rejected, unchanged, failed }
+
+    /// Terminals: ⌘V never replaces a selection there, it types at the
+    /// prompt, and a selection ending in a line break would run a command.
+    static let editRefusedBundles: Set<String> = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+        "net.kovidgoyal.kitty", "io.alacritty", "com.github.wez.wezterm",
+    ]
+
+    /// The edit key: hold it with text selected, say the change, release.
+    /// It always works as push-to-talk, whatever the dictation mode. A
+    /// refusal is said at the release of a plain long press only: a tap or
+    /// a combo (⌘C, ⌘V with the key as ⌘) stays silent, since the key is
+    /// still a modifier everywhere else.
+    @MainActor
+    private func handleEditHotkey(_ event: HotkeyMonitor.Event) {
+        AppLog.info("dictation", "edit key \(event) · phase=\(phase)")
+        switch event {
+        case .pressed:
+            editPressedAt = Date()
+            editCombo = false
+            editRefusal = nil
+            // Nothing happens until the key has been HELD a moment with no
+            // other key: the edit key is still a modifier, and ⌘C / ⌘V with
+            // it must not open the mic, warm the text model, ask an app for
+            // its Accessibility tree or flash a notice.
+            editHoldTimer?.cancel()
+            editHoldTimer = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.editStartDelay * 1_000_000_000))
+                guard let self, !Task.isCancelled, self.editPressedAt != nil, !self.editCombo else { return }
+                guard self.canBegin else { return }
+                let (start, refusal) = self.beginEdit()
+                if start != .started { self.editRefusal = refusal }
+            }
+        case .otherKeyDown:
+            editCombo = true
+            editHoldTimer?.cancel()
+            if phase == .listening, editSession == sessionID { cancel(quiet: true) }
+        case .released:
+            editHoldTimer?.cancel()
+            let held = editPressedAt.map { Date().timeIntervalSince($0) } ?? 0
+            editPressedAt = nil
+            if let refusal = editRefusal {
+                editRefusal = nil
+                if held >= Self.holdThreshold, !editCombo { notice(refusal) }
+                return
+            }
+            guard phase == .listening, editSession == sessionID else { return }
+            if editCombo { cancel(quiet: true); return }
+            captureSelectionAtRelease(session: sessionID)
+            finish()
+        }
+    }
+
+    /// How long the edit key is held before an edit starts.
+    static let editStartDelay: TimeInterval = 0.3
+
+    /// An app that had not exposed its selection at the start (its
+    /// Accessibility tree was only just asked for) is read again now, while
+    /// the user is still where they pressed the key: later, after the
+    /// passages queued in front, they may have selected something else.
+    @MainActor
+    private func captureSelectionAtRelease(session: Int) {
+        guard let request = editRequests[session], request.selection == nil,
+              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == context.bundleId else { return }
+        let read = FocusedTextContext.readSelection()
+        if case .text(let selected) = read.selection {
+            editRequests[session] = EditRequest(selection: selected, element: read.element, editable: read.editable, range: read.range)
+        }
+    }
+
+    static let changedNotice = String(localized: "Changed — ⌘Z in the app undoes it",
+                                      comment: "Dictation HUD: the selection was replaced by the edit")
+    static let selectFirstNotice = String(localized: "Select the text to change first, then hold the edit key",
+                                          comment: "Dictation HUD: the edit key was held with nothing selected")
+    static let tooLongNotice = String(localized: "The selection is too long to change by voice (6,000 characters at most)",
+                                      comment: "Dictation HUD: edit by voice refused a long selection")
+    static let noSelectionAccessNotice = String(localized: "This app doesn't show its selection to Transcriberr, so it can't be changed by voice",
+                                                comment: "Dictation HUD: the app does not expose its selected text through Accessibility")
+
+    /// Start an edit of the focused app's selection. Returns why not, for
+    /// the release to say.
+    @MainActor
+    func beginEdit() -> (EditStart, String?) {
+        guard canBegin else { return (.refused, nil) }
+        let front = NSWorkspace.shared.frontmostApplication
+        if let id = front?.bundleIdentifier, Self.editRefusedBundles.contains(id) {
+            return (.refused, String(localized: "Editing by voice doesn't work in a terminal"))
+        }
+        if DictationContext.capture(readText: false).isSecure {
+            return (.refused, String(localized: "Editing by voice is off in password fields"))
+        }
+        // Edits always use the text model on this Mac: the selection is
+        // often someone else's words (an email, a contract) and never goes
+        // to a cloud engine. Checked before the mic opens.
+        guard ModelCatalog.isInstalled(ModelCatalog.selected(.general)) else {
+            return (.refused, Self.editFailureNotice(.modelMissing))
+        }
+        let read = FocusedTextContext.readSelection()
+        let request: EditRequest
+        switch read.selection {
+        case .empty:
+            return (.nothingSelected, Self.selectFirstNotice)
+        case .text(let selected):
+            if let refusal = Self.selectionRefusal(selected) { return (.refused, refusal) }
+            request = EditRequest(selection: selected, element: read.element, editable: read.editable, range: read.range)
+        case .unavailable:
+            // Ask a Chromium/Electron app to build its tree; the selection
+            // is read again when the key is released.
+            if let pid = front?.processIdentifier { FocusedTextContext.requestAccessibilityTree(pid: pid) }
+            request = EditRequest(selection: nil, element: nil, editable: false)
+        }
+        let before = sessionID
+        begin(target: .frontmostApp, edit: true)
+        guard sessionID != before, phase == .listening else { return (.refused, nil) }
+        editRequests[sessionID] = request
+        AppLog.info("dictation", "edit session: selection \(request.selection.map { "\($0.count) chars" } ?? "not exposed yet")\(read.editable ? "" : " (read-only)")")
+        // Warm the text model while the user is still talking.
+        let backend = factory.backend(for: .localText)
+        Task { if await !backend.isReady { try? await backend.load(modelPath: nil) } }
+        return (.started, nil)
+    }
+
+    /// Why a selection can't be edited, or nil.
+    static func selectionRefusal(_ selection: String) -> String? {
+        if !SelectionEdit.fits(selection) { return tooLongNotice }
+        if SelectionEdit.hasAttachment(selection) {
+            return String(localized: "The selection holds a picture or an attachment, which an edit would delete")
+        }
+        return nil
+    }
+
+    /// The final pass of an edit session: the recognized words are the
+    /// instruction. Runs outside the pipeline (the model can take a minute),
+    /// so a dictation started meanwhile is not held up behind it.
+    @MainActor
+    private func applyEdit(instruction recognized: String, passage: Passage) async {
+        let session = passage.session
+        guard !cancelledSessions.contains(session) else { return }
+        guard let request = editRequests.removeValue(forKey: session) else {
+            // Never leave the session on "Changing the selection".
+            finalMessage(Self.editFailureNotice(.failed), session: session)
+            return
+        }
+        // The microphone went mid-instruction: half an instruction is not
+        // carried out.
+        if let problem = sessionProblems.removeValue(forKey: session) {
+            finalMessage(problem, session: session)
+            return
+        }
+        let instruction = recognized.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !instruction.isEmpty else {
+            finalMessage(String(localized: "Nothing heard", comment: "Dictation HUD: no speech was picked up"), session: session)
+            return
+        }
+        // Still nothing at the release (`captureSelectionAtRelease`): the
+        // app does not share its selection.
+        guard let selection = request.selection else {
+            finalMessage(Self.noSelectionAccessNotice, session: session)
+            return
+        }
+        if let refusal = Self.selectionRefusal(selection) {
+            finalMessage(refusal, session: session)
+            return
+        }
+        lastText = instruction
+        updateHUD()
+        let maxTokens = SelectionEdit.maxTokens(forSelection: selection)
+        let result = await generateEdit(selection: selection, instruction: instruction, maxTokens: maxTokens)
+        guard !cancelledSessions.contains(session) else { return }
+        switch result {
+        case .success(let edited):
+            await deliverEdit(edited, original: selection, request: request,
+                              question: SelectionEdit.isQuestion(instruction), passage: passage)
+        case .failure(let why):
+            finalMessage(Self.editFailureNotice(why), session: session)
+        }
+    }
+
+    static func editFailureNotice(_ why: EditFailure) -> String {
+        switch why {
+        case .modelMissing: return String(localized: "Download the text model in Settings to edit by voice")
+        case .busy:         return String(localized: "The text model is busy — try the edit again in a moment")
+        case .unchanged:    return String(localized: "Nothing to change — the selection is as it was")
+        case .rejected, .failed: return String(localized: "Couldn't make that change — the selection is as it was")
+        }
+    }
+
+    /// Ask the local text model for the edit. Never logs the text itself.
+    @MainActor
+    private func generateEdit(selection: String, instruction: String, maxTokens: Int) async -> Result<String, EditFailure> {
+        guard ModelCatalog.isInstalled(ModelCatalog.selected(.general)) else { return .failure(.modelMissing) }
+        let backend = factory.backend(for: .localText)
+        let system = SelectionEdit.systemPrompt
+        let user = SelectionEdit.userPrompt(selection: selection, instruction: instruction, vocabulary: vocabularyTerms())
+        do {
+            if await !backend.isReady {
+                try await Self.withTimeout(seconds: 120) { try await backend.load(modelPath: nil) }
+            }
+            let t0 = Date()
+            let out = try await GenerationQueue.$interactive.withValue(true) {
+                try await GenerationQueue.$patience.withValue(Self.rewritePatience) {
+                    try await Self.withTimeout(seconds: 90) {
+                        try await backend.generateText(systemInstruction: system, userMessage: user, maxTokens: maxTokens)
+                    }
+                }
+            }
+            let edited = SelectionEdit.tidy(out, selection: selection)
+            let verdict = SelectionEdit.judge(selection: selection, instruction: instruction, edited: edited, maxTokens: maxTokens)
+            AppLog.info("dictation", String(format: "edit: %d → %d chars in %.1fs (%@)", selection.count, edited.count,
+                                            Date().timeIntervalSince(t0), String(describing: verdict)))
+            switch verdict {
+            case .accept:    return .success(edited)
+            case .unchanged: return .failure(.unchanged)
+            case .reject:    return .failure(.rejected)
+            }
+        } catch is GenerationQueue.Busy {
+            AppLog.info("dictation", "edit skipped — a background job has the text model")
+            return .failure(.busy)
+        } catch {
+            AppLog.warn("dictation", "edit failed (\(error.localizedDescription))")
+            return .failure(.failed)
+        }
+    }
+
+    /// Paste the edit over the selection, but only over the SAME selection:
+    /// the same app in front, the same field focused, no password field,
+    /// the same text still selected, and a field that takes text. Anything
+    /// else would replace text the user never chose, or claim a change that
+    /// never happened; the edit goes to the Dictate pad instead.
+    @MainActor
+    private func deliverEdit(_ edited: String, original: String, request: EditRequest, question: Bool, passage: Passage) async {
+        let session = passage.session
+        let replacement = SelectionEdit.preservingEdges(of: original, edited)
+        // A ⌘V still on its way (a newer dictation, Paste Last) would land
+        // after this check and replace the selection first: let it land.
+        let settle = ContinuousClock.now + .seconds(5)
+        while TextInserter.isPasteInFlight, ContinuousClock.now < settle {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let now = FocusedTextContext.readSelection()
+        var held: String?
+        if question {
+            held = String(localized: "That sounded like a question — the answer is in the Dictate pad")
+        } else if let expected = passage.context.bundleId,
+                  NSWorkspace.shared.frontmostApplication?.bundleIdentifier != expected {
+            held = String(localized: "You switched apps — the edit is in the Dictate pad")
+        } else if DictationContext.capture(readText: false).isSecure {
+            held = String(localized: "Password field — the edit is in the Dictate pad")
+        } else if !Self.selectionStillThere(original: original, originalRange: request.range, now: now.selection, nowRange: now.range)
+                    || !Self.sameElement(request.element, now.element) {
+            held = String(localized: "The selection changed — the edit is in the Dictate pad")
+        } else if !request.editable {
+            held = String(localized: "This text can't be changed here — the edit is in the Dictate pad")
+        }
+        lastText = edited
+        if let held {
+            AppLog.warn("dictation", "edit not pasted (\(question ? "question" : "target, selection or field changed")) — kept in the pad")
+            paneText = DictationText.join(existing: paneText, new: edited)
+            playSound("Tink")
+            editNotice(held, session: session)
+            return
+        }
+        if session == sessionID, phase == .transcribing {
+            phase = .inserting
+            updateHUD()
+        }
+        let outcome = TextInserter.insert(replacement, restoreClipboard: settings.restoreClipboard)
+        playSound("Tink")
+        switch outcome {
+        case .pasted:
+            rememberLast(edited, session: session)
+            // Kept for the spacing of the next passage, which may read the
+            // field before this ⌘V lands. Not for "scratch that": Backspace
+            // would delete the edit and not bring the original back; the
+            // app's own ⌘Z is the way back.
+            lastInsertion = LastInsertion(target: .frontmostApp, inserted: replacement, paneLength: 0,
+                                          app: passage.context.bundleId, at: Date(), scratchable: false)
+            editNotice(Self.changedNotice, session: session)
+        case .copiedOnly:
+            lastInsertion = nil
+            paneText = DictationText.join(existing: paneText, new: edited)
+            finalMessage(String(localized: "Copied — press ⌘V. Grant Accessibility to auto-insert."), session: session)
+        }
+    }
+
+    /// An edit can finish a minute after its session, when a newer one has
+    /// the HUD: its outcome must still be said, not dropped.
+    @MainActor
+    private func editNotice(_ text: String, session: Int) {
+        if Self.ownsPhase(passageSession: session, currentSession: sessionID, phase: phase) {
+            finalMessage(text, session: session)
+        } else if Self.noticeMayReplace(phase) {
+            showMessage(text)
+        } else {
+            padNotice = text
+        }
+    }
+
+    private static func sameElement(_ a: AXUIElement?, _ b: AXUIElement?) -> Bool {
+        guard let a, let b else { return false }
+        return CFEqual(a, b)
+    }
+
+    // MARK: - Self-test (`TRANSCRIBERR_SELFTEST=dictedit`)
+
+    /// What the edit key does, with `samples` standing in for the speech:
+    /// the focused field's selection is read through Accessibility, the
+    /// samples go through recognition, the text model and the checked paste
+    /// exactly as a held edit key's would. The microphone and the hotkey are
+    /// the only parts left out. Returns the notice the session ended with.
+    @MainActor
+    func selfTestEdit(samples: [Float], timeout: TimeInterval = 180) async -> String {
+        guard canBegin else { return "busy" }
+        let read = FocusedTextContext.readSelection()
+        guard case .text(let selected) = read.selection else { return "no selection (\(read.selection))" }
+        sessionID &+= 1
+        let session = sessionID
+        editSession = session
+        target = .frontmostApp
+        context = DictationContext.capture(readText: false)
+        activeMode = .verbatim
+        activeStyle = .off
+        editRequests[session] = EditRequest(selection: selected, element: read.element, editable: read.editable, range: read.range)
+        phase = .transcribing
+        updateHUD()
+        enqueue(samples, final: true, passage: currentPassage(session: session))
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            switch phase {
+            case .message(let m): return m
+            case .idle: return "idle"
+            case .listening, .transcribing, .inserting: continue
+            }
+        }
+        return "timeout"
+    }
+
+    // MARK: - Paste last dictation
+
+    /// A session's passages make up one "last dictation"; the next
+    /// session starts a new one.
+    @MainActor
+    private func rememberLast(_ text: String, session: Int) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        // A late edit of an older session never replaces a newer dictation.
+        if let newer = lastDictationSession, newer > session { return }
+        if lastDictationSession == session, let previous = lastDictation {
+            lastDictation = DictationText.join(existing: previous, new: t)
+        } else {
+            lastDictation = t
+        }
+        lastDictationSession = session
+    }
+
+    /// Insert the last dictation again where the cursor is now: after a
+    /// paste that went to the wrong place, or to use the same words twice.
+    /// From the menu bar or Shortcuts (which can give it a keyboard
+    /// shortcut). Never from a `transcriberr://` link: any web page can
+    /// open one, and would get the last dictation typed into the page.
+    /// Paste Last can run: something to paste and nothing on its way (it
+    /// would land in the middle of a dictation, or over the selection an
+    /// edit is about to replace).
+    var canPasteLast: Bool {
+        !(lastDictation ?? "").isEmpty && !pastingLast && Self.noticeMayReplace(phase) && pendingPasses == 0
+    }
+
+    /// Returns false when nothing was inserted.
+    @MainActor
+    @discardableResult
+    func pasteLastDictation() async -> Bool {
+        guard let text = lastDictation, !text.isEmpty else {
+            notice(String(localized: "Nothing dictated yet"))
+            return false
+        }
+        guard canPasteLast else {
+            AppLog.info("dictation", "paste last refused — a dictation is in progress")
+            return false
+        }
+        pastingLast = true
+        defer { pastingLast = false }
+        // The keys of the shortcut that ran this may still be down; a held
+        // ⌥ would turn the paste into ⌥⌘V. The menu also needs a moment to
+        // close and give the focus back to the app.
+        let deadline = Date().addingTimeInterval(1.5)
+        while Self.modifiersHeld, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        guard Self.noticeMayReplace(phase), pendingPasses == 0 else { return false }   // a session began meanwhile
+        if NSApp.isActive && paneVisible {
+            paneText = DictationText.join(existing: paneText, new: text)
+            return true
+        }
+        if DictationContext.capture(readText: false).isSecure {
+            notice(String(localized: "Not pasted into a password field"))
+            return false
+        }
+        let preceding = settings.spacing == .auto ? FocusedTextContext.textBeforeCaret() : nil
+        let payload = DictationText.forInsertion(text, spacing: settings.spacing, preceding: preceding)
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        AppLog.info("dictation", "paste last dictation (\(text.count) chars) into \(app ?? "?")")
+        switch TextInserter.insert(payload, restoreClipboard: settings.restoreClipboard) {
+        case .pasted:
+            // "Scratch that" can take it back like any other passage.
+            lastInsertion = LastInsertion(target: .frontmostApp, inserted: payload, paneLength: 0, app: app, at: Date())
+            return true
+        case .copiedOnly:
+            notice(String(localized: "Copied — press ⌘V. Grant Accessibility to auto-insert."))
+            return false
+        }
+    }
+
+    /// The last dictation on the clipboard, as an ordinary copy.
+    @MainActor
+    func copyLastDictation() {
+        guard let text = lastDictation, !text.isEmpty else {
+            notice(String(localized: "Nothing dictated yet"))
+            return
+        }
+        TextInserter.copyOnly(text)
+        notice(String(localized: "Last dictation copied"))
+    }
+
+    /// A notice that never stands in for a live session's phase.
+    @MainActor
+    private func notice(_ text: String) {
+        if Self.noticeMayReplace(phase) { showMessage(text) }
+    }
+
+    private static var modifiersHeld: Bool {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        return !flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+    }
+
     // MARK: - History
 
     /// Every dictation becomes a normal Recording in the "Dictation" folder:
@@ -1723,24 +2296,33 @@ nonisolated final class DictationController: @unchecked Sendable {
 
     // MARK: - Learning names
 
-    /// Re-harvest names from every transcript in the library. Cheap (text
-    /// only) and off the main thread; runs at launch and on demand.
+    /// Re-harvest names from every transcript in the library; runs at
+    /// launch and on demand. The library is read off the main thread, on a
+    /// context of its own: reading every recording's segments on the main
+    /// context froze the window for most of a second at every launch (the
+    /// field report's hang in `refreshLearnedTerms`).
     @MainActor
     func refreshLearnedTerms() {
-        let items: [(recording: UUID, text: String)]
-        do {
-            items = try repository.all().map { rec in
-                (rec.id, rec.segments.sorted { $0.startSeconds < $1.startSeconds }.map(\.text).joined(separator: "\n"))
-            }
-        } catch {
-            AppLog.warn("dictation", "learn names: could not read library (\(error.localizedDescription))")
-            return
-        }
         let existing = userVocabularyTerms()
+        let store = repository.container
         Task.detached(priority: .utility) { [weak self] in
             let t0 = Date()
+            let items: [(recording: UUID, text: String)]
+            do {
+                items = try Self.transcriptTexts(in: store)
+            } catch {
+                AppLog.warn("dictation", "learn names: could not read library (\(error.localizedDescription))")
+                return
+            }
             let terms = VocabularyHarvester.harvest(items, existingVocabulary: existing)
             await self?.storeLearnedTerms(terms, from: items.count, since: t0)
+        }
+    }
+
+    /// Every recording's transcript as one text, read on a new context.
+    nonisolated static func transcriptTexts(in store: ModelContainer) throws -> [(recording: UUID, text: String)] {
+        try RecordingRepository(context: ModelContext(store)).all().map { rec in
+            (rec.id, rec.segments.sorted { $0.startSeconds < $1.startSeconds }.map(\.text).joined(separator: "\n"))
         }
     }
 
@@ -1815,6 +2397,7 @@ nonisolated final class DictationController: @unchecked Sendable {
     /// landed, is a false alarm (the most common one in the log).
     @MainActor
     private func endEmptyFinal(passage: Passage) {
+        editRequests[passage.session] = nil
         let problem = sessionProblems.removeValue(forKey: passage.session)
         guard deliveredSessions.remove(passage.session) != nil else {
             finalMessage(problem ?? String(localized: "Nothing heard", comment: "Dictation HUD: no speech was picked up"),

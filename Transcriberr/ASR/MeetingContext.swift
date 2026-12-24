@@ -222,6 +222,20 @@ nonisolated struct MeetingContext: Codable, Sendable, Equatable {
         return nil
     }
 
+    /// The start the Library shows. Where the file does not carry one:
+    /// a split or merged recording's row keeps when the meeting ended, so its
+    /// start is its length before that (the gap between merged parts is not
+    /// known); an imported file has only the time it was imported.
+    static func shownStart(audioPath: String, createdAtMillis: Int64, duration: Double) -> Date {
+        if let known = recordedInterval(audioPath: audioPath, createdAtMillis: createdAtMillis, duration: duration) {
+            return known.start
+        }
+        let created = Date(timeIntervalSince1970: Double(createdAtMillis) / 1000)
+        let name = URL(fileURLWithPath: audioPath).lastPathComponent
+        guard name.hasPrefix("split_") || name.hasPrefix("merged_"), duration.isFinite else { return created }
+        return created.addingTimeInterval(-max(0, duration))
+    }
+
     /// One overlapping invite as the pick sees it: plain values, so the
     /// choice is testable without a calendar.
     struct Candidate: Equatable {
@@ -405,5 +419,12 @@ nonisolated struct MeetingContext: Codable, Sendable, Equatable {
             .sorted { (docs[$0]!.count, count[$0]!, $1) > (docs[$1]!.count, count[$1]!, $0) }
             .prefix(limit)
             .compactMap { spelling[$0] }
+    }
+}
+
+extension Recording {
+    /// When it began; `createdAtMillis` is when it stopped.
+    var startedAt: Date {
+        MeetingContext.shownStart(audioPath: audioPath, createdAtMillis: createdAtMillis, duration: durationSeconds)
     }
 }

@@ -97,19 +97,25 @@ final class TranscriptionJobManager: @unchecked Sendable {
     }
 
     /// Only the names the app gives a new recording ("Meeting 26/10/2026,
-    /// 13:08", "Recording 2026-10-26 …"). The launch catch-up uses this, not
-    /// `shouldAutoTitle`, whose plain-ASCII clause also matches generated and
-    /// typed titles like "Node Migration And Bot Updates".
+    /// 13:08", "Recording 2026-10-26 …"). The launch catch-up uses this alone:
+    /// it names what has no name yet, and leaves generated titles be.
     nonisolated static func isDefaultTitle(_ title: String) -> Bool {
-        title.range(of: #"^(Meeting|Recording)[ _]\d"#, options: .regularExpression) != nil
+        // A whole date, or the digits of a file name: "Meeting 2 with Kees"
+        // and "Meeting 1-1 Len" are typed.
+        title.range(of: #"^(Meeting|Recording)([ _]\d{1,4}[-/.] ?\d{1,2}[-/.] ?\d|_\d{10})"#,
+                    options: .regularExpression) != nil
     }
 
-    nonisolated static func shouldAutoTitle(_ title: String) -> Bool {
-        // Default titles: "Recording <date>" and "Meeting <date>". The
-        // meeting form needs its own prefix check: its "09:19" timestamp
-        // trips the no-colon rule of the generic clause.
-        title.hasPrefix("Recording ") || title.hasPrefix("Recording_") ||
-        title.hasPrefix("Meeting ") ||
+    /// Whether a finished run may name the recording: only a default title,
+    /// or one the app gave it (`Recording.appTitle`). Going by how a title
+    /// looks replaced typed ones such as "CBQ weekly".
+    nonisolated static func shouldAutoTitle(_ title: String, appTitle: String?) -> Bool {
+        isDefaultTitle(title) || title == appTitle
+    }
+
+    /// An imported file's name that a run may replace: a plain one, such as
+    /// "New Recording 5".
+    nonisolated static func isPlainFileName(_ title: String) -> Bool {
         title.range(of: #"^[A-Za-z0-9 _\-\.]+$"#, options: .regularExpression) != nil
             && !title.contains(" with ") && !title.contains(":") && title.count < 80
     }
@@ -701,7 +707,7 @@ final class TranscriptionJobManager: @unchecked Sendable {
                         note: note
                     )
                     // Auto-title: only if the title still looks like a default.
-                    if !allSegments.isEmpty, Self.shouldAutoTitle(recording.title) {
+                    if !allSegments.isEmpty, Self.shouldAutoTitle(recording.title, appTitle: recording.appTitle) {
                         Task { @MainActor [weak self] in
                             await self?.autoTitle(recording: recording, segments: allSegments, params: params)
                         }

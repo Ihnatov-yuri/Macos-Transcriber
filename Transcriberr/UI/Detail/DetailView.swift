@@ -467,7 +467,7 @@ struct DetailView: View {
             .sorted { $0.startSeconds < $1.startSeconds }
             .map { seg -> String in
                 let text = transcriptStyle.apply(seg.text)
-                if let name = seg.speakerName ?? seg.speaker {
+                if let name = SpeakerLabel.shown(seg.speakerName, key: seg.speaker) {
                     return "\(name): \(text)"
                 }
                 return text
@@ -482,7 +482,7 @@ struct DetailView: View {
             .sorted { $0.startSeconds < $1.startSeconds }
             .map { seg -> String in
                 let text = transcriptStyle.apply(seg.text)
-                if let name = seg.speakerName ?? seg.speaker {
+                if let name = SpeakerLabel.shown(seg.speakerName, key: seg.speaker) {
                     return "\(name): \(text)"
                 }
                 return text
@@ -504,7 +504,7 @@ struct DetailView: View {
             case .vtt:
                 return (TranscriptExporter.vttText(segments: segments, style: style.apply), "vtt")
             case .markdown:
-                let date = Date(timeIntervalSince1970: Double(recording.createdAtMillis) / 1000)
+                let date = recording.startedAt
                 return (TranscriptExporter.markdownText(
                     title: recording.title, date: date, durationSeconds: recording.durationSeconds,
                     segments: segments, style: style.apply), "md")
@@ -1287,7 +1287,7 @@ private struct VersionsPane: View {
             if isOpen {
                 let segs = model.container.repository.decodeVersion(v)
                 Text(segs.map { seg in
-                    let name = seg.speakerName ?? seg.speaker
+                    let name = SpeakerLabel.shown(seg.speakerName, key: seg.speaker)
                     return name.map { "\($0): \(seg.text)" } ?? seg.text
                 }.joined(separator: "\n\n"))
                     .font(AppFont.text(15))
@@ -1455,6 +1455,9 @@ struct TranscriptPane: View {
     /// live transcript follow new chunks. Auto-scroll that fights a reading
     /// user is the "wobble".
     @State private var nearBottom = true
+    /// Playback keeps the playing line in view until the user scrolls away
+    /// to read; "Back to current line", a seek or Play picks it up again.
+    @State private var following = true
 
     private func tailID(in segs: [Segment]) -> UUID? { segs.last?.id }
 
@@ -1569,6 +1572,7 @@ struct TranscriptPane: View {
                     // call); once the rows on the way are laid out, the
                     // second lands on the line.
                     guard let target else { return }
+                    if player.isPlaying { following = false }
                     proxy.scrollTo(target, anchor: .center)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                         guard searchTarget == target else { return }
@@ -1584,10 +1588,29 @@ struct TranscriptPane: View {
                     proxy.scrollTo(new, anchor: .bottom)
                 }
                 .onChange(of: activeID(in: segs)) { _, new in
-                    // Playback advanced → follow the active segment.
-                    guard let new else { return }
+                    // Playback advanced → follow the active segment, unless
+                    // the user has scrolled away from it to read.
+                    guard let new, following else { return }
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo(new, anchor: .center)
+                    }
+                }
+                // Only the user's own scrolling is `.interacting` (wheel and
+                // trackpad alike); scrollTo is `.animating`.
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting, player.isPlaying { following = false }
+                }
+                .onChange(of: player.isPlaying) { _, playing in
+                    if playing { followAgain(proxy) }
+                }
+                .onChange(of: player.seekCount) { followAgain(proxy) }
+                .onChange(of: recording.id) { following = true }
+                .overlay(alignment: .bottom) {
+                    if !following, player.isPlaying {
+                        TapButton { followAgain(proxy) } label: {
+                            LitButtonChrome(.secondary, compact: true) { Text("Back to current line") }
+                        }
+                        .padding(.bottom, AppMetric.m)
                     }
                 }
             }
@@ -1595,12 +1618,19 @@ struct TranscriptPane: View {
         }
     }
 
+    /// Follow the playing line again, going to it now if it was left.
+    private func followAgain(_ proxy: ScrollViewProxy) {
+        following = true
+        guard let id = activeID(in: sortedSegments) else { return }
+        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
+    }
+
     private var proseBody: String {
         let segs = sortedSegments
         var prev: String? = nil
         var lines: [String] = []
         for seg in segs {
-            let name = seg.speaker.map { SpeakerLabel.display(seg.speakerName, key: $0) } ?? seg.speakerName
+            let name = SpeakerLabel.shown(seg.speakerName, key: seg.speaker)
             if let name, name != prev {
                 lines.append("\n\(name): \(style.apply(seg.text))")
                 prev = name
@@ -1754,7 +1784,7 @@ struct TranscriptPane: View {
     /// What a transcript line offers, in groups.
     private func lineActions(_ seg: Segment) -> [[LineAction]] {
         let who = seg.speakerName.flatMap { SpeakerLabel.isPlaceholder($0) || $0.isEmpty ? nil : $0 }
-        let shown = seg.speaker.map { SpeakerLabel.display(seg.speakerName, key: $0) } ?? seg.speakerName
+        let shown = SpeakerLabel.shown(seg.speakerName, key: seg.speaker)
         var copying = [LineAction(title: String(localized: "Copy line")) { copy(style.apply(seg.text)) }]
         copying.append(LineAction(title: String(localized: "Copy with speaker and time")) {
             let head = [timestamp(seg.startSeconds), shown].compactMap { $0 }.joined(separator: " ")
@@ -2157,6 +2187,8 @@ enum RecordingRename {
             let new = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !new.isEmpty {
                 recording.title = new
+                // The user's from here on, even when saved unchanged.
+                recording.appTitle = nil
                 // Explicit save + backup: main-context autosave would get
                 // there eventually, but the file shadow only refreshes on
                 // repository writes — a manual rename would never reach it.

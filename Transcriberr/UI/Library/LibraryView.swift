@@ -15,6 +15,7 @@ struct LibraryView: View {
     @Query(sort: \Tag.name) private var allTags: [Tag]
 
     @State private var query: String = ""
+    @FocusState private var findFocused: Bool
     @State private var selection: Recording?
     @State private var deleting: Recording?
     /// Recordings a merge is reading: not deletable until it is done.
@@ -205,6 +206,7 @@ struct LibraryView: View {
     private var listColumn: some View {
         Sheet {
             VStack(alignment: .leading, spacing: 0) {
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         BrandStrip {
@@ -261,13 +263,25 @@ struct LibraryView: View {
                         .padding(.horizontal, AppMetric.sheetPadding)
 
                         Spacer().frame(height: AppMetric.s)
-                        searchField.padding(.horizontal, AppMetric.sheetPadding)
+                        searchField.padding(.horizontal, AppMetric.sheetPadding).id("find")
                         Spacer().frame(height: 6)
 
                         listRows
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .background {
+                    // ⌘F: to the field, wherever the list is scrolled.
+                    Button("Find in Library") {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("find", anchor: .top) }
+                        findFocused = true
+                    }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+                }
+                }
             }
         }
     }
@@ -304,6 +318,7 @@ struct LibraryView: View {
             HStack(spacing: 6) {
                 Text("Find").uiLabel(9, color: AppColor.ink3)
                 TextField("title or transcript", text: $query)
+                    .focused($findFocused)
                     .textFieldStyle(.plain)
                     .font(AppFont.text(13))
                     .foregroundStyle(AppColor.ink)
@@ -341,16 +356,18 @@ struct LibraryView: View {
             ForEach(rows, id: \.id) { rec in
                 TapButton {
                     selection = rec
+                    // Space then plays the recording instead of typing in Find.
+                    findFocused = false
                 } label: {
                     recordingRow(rec, selected: selection?.id == rec.id)
                 }
-                .accessibilityLabel("\(rec.title), \(Date(timeIntervalSince1970: TimeInterval(rec.createdAtMillis / 1000)).formatted(date: .abbreviated, time: .shortened)), \(formatDuration(rec.durationSeconds))")
+                .accessibilityLabel("\(rec.title), \(rec.startedAt.formatted(date: .abbreviated, time: .shortened)), \(formatDuration(rec.durationSeconds))")
 
                 .contextMenu {
                     Button("Rename\u{2026}") { RecordingRename.prompt(rec) }
                     Button("Copy transcript") {
                         let lines = rec.segments.sorted { $0.startSeconds < $1.startSeconds }.map { seg in
-                            seg.speakerName.map { "\($0): \(seg.text)" } ?? seg.text
+                            SpeakerLabel.shown(seg.speakerName, key: seg.speaker).map { "\($0): \(seg.text)" } ?? seg.text
                         }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
@@ -482,16 +499,16 @@ struct LibraryView: View {
         }
 
     private func recordingRow(_ rec: Recording, selected: Bool) -> some View {
-        let createdDate = Date(timeIntervalSince1970: TimeInterval(rec.createdAtMillis / 1000))
-        let isToday = Calendar.current.isDateInToday(createdDate)
+        let started = rec.startedAt
+        let isToday = Calendar.current.isDateInToday(started)
 
         return HStack(alignment: .top, spacing: AppMetric.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(timeOnly(createdDate))
+                Text(timeOnly(started))
                     .font(AppFont.display(14, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(AppColor.ink)
-                Text(dayOnly(createdDate))
+                Text(dayOnly(started))
                     .uiLabel(9, color: AppColor.ink3)
             }
             .frame(width: 54, alignment: .leading)
@@ -709,6 +726,8 @@ struct LibraryView: View {
                 audioPath: dest.path,
                 durationSeconds: duration
             )
+            // A plain file name may give way to a generated title.
+            if TranscriptionJobManager.isPlainFileName(title) { rec.appTitle = title }
             // Importing while a folder is active files the recording there —
             // otherwise it lands unfiled and is invisible in the current view.
             if let folderID = selectedFolderID,

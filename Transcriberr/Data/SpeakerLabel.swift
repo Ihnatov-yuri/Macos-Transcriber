@@ -23,6 +23,20 @@ nonisolated enum SpeakerLabel {
         return key
     }
 
+    /// The label a line shows on screen, and in Copy and Share: nil when
+    /// nobody is marked as its speaker.
+    static func shown(_ name: String?, key: String?) -> String? {
+        if let key, !key.isEmpty { return display(name, key: key) }
+        return name.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The same for exported files, which are English in every interface
+    /// language.
+    static func exported(_ name: String?, key: String?) -> String? {
+        if let key, !key.isEmpty { return english(name, key: key) }
+        return name.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     static func isPlaceholder(_ name: String) -> Bool {
         name.hasPrefix("SPEAKER_") || name == "GUEST" || name.hasPrefix(RecordingRepository.taggedKeyPrefix)
     }

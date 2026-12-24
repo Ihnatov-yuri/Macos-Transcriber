@@ -55,6 +55,11 @@ final class Recording {
     /// of "All", the folder chips, Ask and the CLI/MCP unless asked for.
     var archivedAtMillis: Int64?
     var isArchived: Bool { archivedAtMillis != nil }
+    /// The title the app itself last gave this recording: a generated one,
+    /// or an imported file's name. A run may replace the title only while it
+    /// is still this one or a default ("Meeting <date>"), so a title the
+    /// user typed is kept.
+    var appTitle: String?
 
     @Relationship(deleteRule: .cascade, inverse: \Segment.recording)
     var segments: [Segment] = []

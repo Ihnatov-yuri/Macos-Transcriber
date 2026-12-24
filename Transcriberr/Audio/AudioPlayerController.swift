@@ -154,6 +154,7 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
         seekGeneration &+= 1
         let generation = seekGeneration
         currentTime = target
+        seekCount &+= 1
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -167,6 +168,8 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
     /// While a seek is in flight, periodic ticks still carry the old time.
     @ObservationIgnored private var seeking = false
     @ObservationIgnored private var seekGeneration = 0
+    /// Counts seeks, so the transcript can go to where one landed.
+    private(set) var seekCount = 0
 
     private func teardown() {
         waveformTask?.cancel()

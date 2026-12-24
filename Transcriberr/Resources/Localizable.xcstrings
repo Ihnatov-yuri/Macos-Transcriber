@@ -6512,6 +6512,22 @@
         }
       }
     },
+    "Back to current line": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До поточного рядка"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terug naar huidige regel"
+          }
+        }
+      }
+    },
     "Back to output": {
       "localizations": {
         "uk": {
@@ -10857,6 +10873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoek een instelling, of vraag om er een te wijzigen"
+          }
+        }
+      }
+    },
+    "Find in Library": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знайти в Бібліотеці"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek in Bibliotheek"
           }
         }
       }
@@ -19271,6 +19303,7 @@
       }
     },
     "Pause": {
+      "comment": "Player button: pause playback",
       "localizations": {
         "uk": {
           "stringUnit": {
@@ -19414,6 +19447,23 @@
         }
       }
     },
+    "Play": {
+      "comment": "Player button: start playback",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відтворити"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speel af"
+          }
+        }
+      }
+    },
     "Play from here": {
       "localizations": {
         "uk": {
@@ -19426,6 +19476,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speel af vanaf hier"
+          }
+        }
+      }
+    },
+    "Play or pause (Space)": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відтворити або призупинити (пробіл)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speel af of pauzeer (spatiebalk)"
           }
         }
       }

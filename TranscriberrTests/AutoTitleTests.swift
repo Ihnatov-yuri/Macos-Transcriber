@@ -37,19 +37,37 @@ final class AutoTitleTests: XCTestCase {
 }
 
 final class AutoTitleDefaultTitleTests: XCTestCase {
-    /// The launch catch-up and the end-of-run hook name the same titles.
-    func testDefaultTitlesAreRenamedOthersKept() {
-        XCTAssertTrue(TranscriptionJobManager.shouldAutoTitle("Meeting 26/10/2026, 13:08"))
-        XCTAssertTrue(TranscriptionJobManager.shouldAutoTitle("Recording 2026-10-26 12:24"))
-        XCTAssertFalse(TranscriptionJobManager.shouldAutoTitle("Node Migration And Bot Updates: follow-up"))
-        XCTAssertFalse(TranscriptionJobManager.shouldAutoTitle("Call with Kees"))
-        // The launch catch-up renames only the app's own default names: a
-        // generated or typed plain title is never touched again.
-        XCTAssertTrue(TranscriptionJobManager.isDefaultTitle("Meeting 26/10/2026, 13:08"))
-        XCTAssertTrue(TranscriptionJobManager.isDefaultTitle("Recording 2026-10-26 12:24"))
-        XCTAssertTrue(TranscriptionJobManager.isDefaultTitle("Recording_1792141249733"))
-        XCTAssertFalse(TranscriptionJobManager.isDefaultTitle("Node Migration And Bot Updates"))
-        XCTAssertFalse(TranscriptionJobManager.isDefaultTitle("Meeting Kickoff And Alignment Discussion"))
-        XCTAssertFalse(TranscriptionJobManager.isDefaultTitle("Recordings of the team"))
+    private typealias Jobs = TranscriptionJobManager
+
+    func testDefaultTitlesAreNamed() {
+        for title in ["Meeting 26/10/2026, 13:08", "Recording 2026-10-26 12:24", "Meeting 10/26/26, 1:08 PM",
+                      "Meeting 26.10.26, 13:08", "Meeting 26. 10. 2026 13:08", "Recording_1792141249733",
+                      "Recording_2026-10-26_12-24-00-AB12"] {
+            XCTAssertTrue(Jobs.isDefaultTitle(title), title)
+            XCTAssertTrue(Jobs.shouldAutoTitle(title, appTitle: nil), title)
+        }
+    }
+
+    /// A re-run, or the background Super run, replaced these: a plain title
+    /// was taken for one the app had made.
+    func testTypedTitlesAreKept() {
+        for title in ["CBQ weekly", "1-1 Len", "Roadmap Q1 2027", "Meeting prep for Kees", "Meeting 2 with Kees",
+                      "Meeting 1-1 Len", "Recordings of the team", "Call with Kees",
+                      "Node Migration And Bot Updates: follow-up"] {
+            XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: nil), title)
+            XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: "Kiosk Rollout Plan"), title)
+        }
+    }
+
+    /// Super still improves on the draft's title.
+    func testTheAppsOwnTitleMayBeReplaced() {
+        XCTAssertTrue(Jobs.shouldAutoTitle("Kiosk Rollout Plan", appTitle: "Kiosk Rollout Plan"))
+        // The launch catch-up leaves it alone.
+        XCTAssertFalse(Jobs.isDefaultTitle("Kiosk Rollout Plan"))
+    }
+
+    func testPlainFileNames() {
+        XCTAssertTrue(Jobs.isPlainFileName("New Recording 5"))
+        XCTAssertFalse(Jobs.isPlainFileName("Kickoff: Kees"))
     }
 }

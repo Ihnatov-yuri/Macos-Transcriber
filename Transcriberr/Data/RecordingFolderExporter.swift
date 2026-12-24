@@ -110,7 +110,7 @@ enum RecordingFolderExporter {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             for (i, v) in versions.enumerated() {
                 let body = repo.decodeVersion(v).map { seg in
-                    let name = seg.speakerName ?? seg.speaker
+                    let name = SpeakerLabel.exported(seg.speakerName, key: seg.speaker)
                     return "[\(TranscriptExporter.srtTime(seg.start))] " + (name.map { "\($0): " } ?? "") + seg.text
                 }.joined(separator: "\n\n")
                 let head = "# \(recording.title)\n\n\(v.engineLabel) · \(stamp(v.createdAtMillis)) · \(v.segmentCount) segments\n\n"

@@ -6,6 +6,16 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.14.0
+
+Your titles stay yours, and reading along during playback is calmer.
+
+- A title you typed is never replaced. A new run, or Super finishing in the background, could rename a recording you had named yourself if the title was plain words, such as "CBQ weekly". Now only default titles and titles Transcriberr wrote are updated.
+- The Library shows when a recording started. It used to show when it stopped. Imported files show when they were imported.
+- During playback you can scroll away and read: the transcript stays where you are. Back to current line, Play, or a click in the waveform takes you back to what is playing.
+- Unnamed speakers have the same label everywhere. Copy, Share and the exported text, Markdown and WebVTT files say Speaker 2, as the screen does, instead of SPEAKER_01, and Copy transcript in the Library no longer leaves them out.
+- Space plays and pauses the open recording, ⌘F goes to Find in the Library, and VoiceOver reads the play button.
+
 ## 5.13.0
 
 Change selected text by saying what to change, and paste your last dictation again.

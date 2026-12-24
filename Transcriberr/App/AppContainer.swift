@@ -467,6 +467,7 @@ nonisolated final class AppContainer: @unchecked Sendable {
             }
             if let trimmed = AutoTitle.clean(title) {
                 recording.title = trimmed
+                recording.appTitle = trimmed
                 try? recording.modelContext?.save()
                 // The run's own backup fired before the title landed —
                 // refresh it so recording.json carries the real title.

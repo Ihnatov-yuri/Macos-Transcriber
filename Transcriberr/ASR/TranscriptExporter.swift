@@ -21,7 +21,7 @@ enum TranscriptExporter {
 
     private static func writeTxt(stem: String, dir: URL, segments: [Segment]) throws {
         let body = segments.map { seg -> String in
-            let name = seg.speakerName ?? seg.speaker ?? ""
+            let name = SpeakerLabel.exported(seg.speakerName, key: seg.speaker) ?? ""
             return name.isEmpty ? seg.text : "\(name): \(seg.text)"
         }.joined(separator: "\n")
         try body.write(to: dir.appendingPathComponent("\(stem).txt"), atomically: true, encoding: .utf8)
@@ -161,7 +161,7 @@ enum TranscriptExporter {
                 // "-->" would end the cue timing line early in a parser.
                 .replacingOccurrences(of: "-->", with: "→")
             guard !text.isEmpty else { continue }
-            let name = (seg.speakerName ?? seg.speaker ?? "")
+            let name = (SpeakerLabel.exported(seg.speakerName, key: seg.speaker) ?? "")
                 .replacingOccurrences(of: ">", with: "")
                 .trimmingCharacters(in: .whitespaces)
             let body = name.isEmpty ? text : "<v \(name)>\(text)"
@@ -185,7 +185,7 @@ enum TranscriptExporter {
         for seg in segments {
             let text = style(seg.text).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
-            let name = seg.speakerName ?? seg.speaker ?? ""
+            let name = SpeakerLabel.exported(seg.speakerName, key: seg.speaker) ?? ""
             let who = name.isEmpty ? "" : " **\(name):**"
             out += "`\(clock(seg.startSeconds))`\(who) \(text)\n\n"
         }

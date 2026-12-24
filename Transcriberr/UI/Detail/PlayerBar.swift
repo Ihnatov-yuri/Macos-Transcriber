@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Player bar: play/pause, waveform with tap-to-seek, time label.
@@ -30,6 +31,10 @@ struct PlayerBar: View {
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
             }
+            .accessibilityLabel(container.audioPlayer.isPlaying
+                ? String(localized: "Pause", comment: "Player button: pause playback")
+                : String(localized: "Play", comment: "Player button: start playback"))
+            .help("Play or pause (Space)")
 
             skipButton(-15)
             skipButton(15)
@@ -69,6 +74,7 @@ struct PlayerBar: View {
         .padding(.horizontal, AppMetric.sheetPadding)
         .padding(.vertical, 10)
         .background(AppColor.baseDeep)
+        .background(SpaceKey { container.audioPlayer.toggle() })
         // The file too, not only the recording: compression after Stop and a
         // mic-mode rebuild replace it under an open pane.
         .task(id: audioKey) {
@@ -179,5 +185,47 @@ struct PlayerBar: View {
         let sec = total % 60
         if h > 0 { return String(format: "%d:%02d:%02d", h, m, sec) }
         return String(format: "%02d:%02d", m, sec)
+    }
+}
+
+/// Space plays and pauses while the player's window is in front, unless the
+/// key belongs to something else: a text field, a control reached with the
+/// keyboard, or a sheet. Not a `.keyboardShortcut(.space)`: that one can take
+/// the space out of a text field.
+struct SpaceKey: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+    func updateNSView(_ view: MonitorView, context: Context) { view.action = action }
+
+    static func takes(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, responder: NSResponder?,
+                      hasSheet: Bool, fullKeyboardAccess: Bool) -> Bool {
+        guard keyCode == 49, !hasSheet,
+              modifiers.intersection([.command, .option, .control, .shift, .function]).isEmpty else { return false }
+        // The transcript's prose view is a text view too, but not one to type in.
+        if let text = responder as? NSText { return !text.isEditable }
+        if responder is NSControl { return false }
+        return !fullKeyboardAccess || responder == nil || responder is NSWindow
+    }
+
+    final class MonitorView: NSView {
+        var action: () -> Void = {}
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window,
+                      SpaceKey.takes(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                                     responder: window.firstResponder, hasSheet: window.attachedSheet != nil,
+                                     fullKeyboardAccess: NSApp.isFullKeyboardAccessEnabled) else { return event }
+                // Held down: one press, not a stutter.
+                if !event.isARepeat { self.action() }
+                return nil
+            }
+        }
     }
 }

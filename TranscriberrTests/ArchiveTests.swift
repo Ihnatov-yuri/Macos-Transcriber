@@ -102,6 +102,14 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(dto.appTitle, "a")
     }
 
+    func testRowsAreOrderedByTheStartTheyShow() throws {
+        let long = try make("long"), short = try make("short")
+        long.startedAtMillis = 1_000; long.createdAtMillis = 9_000
+        short.startedAtMillis = 5_000; short.createdAtMillis = 6_000
+        XCTAssertEqual(LibraryFilter.rows([long, short], folderID: nil, showArchive: false, tagID: nil).map(\.title),
+                       ["short", "long"])
+    }
+
     // MARK: - What the archive hides
 
     func testAskReadsTheArchiveOnlyWhenAsked() throws {

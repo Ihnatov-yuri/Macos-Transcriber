@@ -28,7 +28,9 @@ enum LibraryFilter {
         if let tagID {
             rows = rows.filter { rec in rec.tags.contains { $0.id == tagID } }
         }
-        return rows
+        // By the time each row shows. The query sorts by when they stopped:
+        // a long meeting would sit above a short one that began later.
+        return rows.map { ($0, $0.startedAt) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
     // MARK: - Archive Recordings Before…

@@ -53,7 +53,7 @@ final class AutoTitleDefaultTitleTests: XCTestCase {
     func testTypedTitlesAreKept() {
         for title in ["CBQ weekly", "1-1 Len", "Roadmap Q1 2027", "Meeting prep for Kees", "Meeting 2 with Kees",
                       "Meeting 1-1 Len", "Meeting 26/10/2026 budget review with Kees",
-                      "Meeting 26/10/2026, 13:08 + CBQ weekly", "Recording_2026 plans", "Recordings of the team", "Call with Kees",
+                      "Meeting 26/10/2026, 13:08 + CBQ weekly", "Recording_2026 plans", "Recording_1st_interview_Kees", "Meeting_2026-budget-review", "Recordings of the team", "Call with Kees",
                       "Node Migration And Bot Updates: follow-up"] {
             XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: nil), title)
             XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: "Kiosk Rollout Plan"), title)
@@ -65,6 +65,15 @@ final class AutoTitleDefaultTitleTests: XCTestCase {
         XCTAssertTrue(Jobs.shouldAutoTitle("Kiosk Rollout Plan", appTitle: "Kiosk Rollout Plan"))
         // The launch catch-up leaves it alone.
         XCTAssertFalse(Jobs.isDefaultTitle("Kiosk Rollout Plan"))
+    }
+
+    /// Regions whose dates the pattern does not know, and split parts.
+    func testUnnamedByTheStoredTitle() {
+        for title in ["Meeting 2026-10-26 13 h 08", "Meeting 26/10/2026, 13:08 (1)"] {
+            XCTAssertTrue(Jobs.isUnnamed(title, appTitle: title), title)
+            XCTAssertFalse(Jobs.isUnnamed(title, appTitle: nil), title)
+        }
+        XCTAssertFalse(Jobs.isUnnamed("Kiosk Rollout Plan", appTitle: "Kiosk Rollout Plan"))
     }
 
     func testPlainFileNames() {

@@ -283,6 +283,20 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(line.speakerName, "Kate")
     }
 
+    /// 09:00 merged with 14:00, then split where they met: 14:00 again.
+    func testSplitCountsTheSecondStartFromTheEnd() async throws {
+        let rec = try makeRecording(title: "Meeting 26/10/2026, 09:00", seconds: 4, segs: [(0, 1, "a", "ME", "Yuri")])
+        rec.startedAtMillis = 1_000_000
+        rec.createdAtMillis = 9_000_000
+        let (first, second) = try await repo.split(rec, atSeconds: 2.0)
+        defer { tempFiles += tempFilesForSplitHalf(first) + tempFilesForSplitHalf(second) }
+        XCTAssertEqual(first.startedAtMillis, 1_000_000)
+        XCTAssertEqual(try XCTUnwrap(second.startedAtMillis), 8_998_000, accuracy: 100)
+        // Not named yet, so a run may name each part.
+        XCTAssertEqual(first.appTitle, first.title)
+        XCTAssertEqual(second.appTitle, second.title)
+    }
+
     // MARK: - Merge recordings (context-menu action)
 
     func testMergeRecordingsOffsetsRemapsAndNames() async throws {
@@ -440,6 +454,7 @@ final class RepositoryTests: XCTestCase {
         ])
         // Recovered after a crash, say: the start is known, whatever the row's date.
         rec.startedAtMillis = 1_000_000
+        rec.createdAtMillis = 1_000_000
         let (first, second) = try await repo.split(rec, atSeconds: 2.0)
         defer {
             tempFiles += tempFilesForSplitHalf(first)

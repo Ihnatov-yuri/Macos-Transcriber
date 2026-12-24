@@ -409,7 +409,7 @@ nonisolated final class AppContainer: @unchecked Sendable {
         var tried = (UserDefaults.standard.dictionary(forKey: triedKey) as? [String: Int64] ?? [:])
             .filter { $0.value >= weekAgo }
         let missed = ((try? repository.all()) ?? []).filter {
-            $0.createdAtMillis >= weekAgo && TranscriptionJobManager.isDefaultTitle($0.title) && !$0.segments.isEmpty
+            $0.createdAtMillis >= weekAgo && TranscriptionJobManager.isUnnamed($0.title, appTitle: $0.appTitle) && !$0.segments.isEmpty
                 && !jobManager.isActive($0.id) && !pending.contains($0.id)
                 && $0.folder?.isDictation != true && tried[$0.id.uuidString] == nil
         }
@@ -422,7 +422,7 @@ nonisolated final class AppContainer: @unchecked Sendable {
             // (whose own run titles it). generateAutoTitle only guards the
             // title against changes during its own await.
             guard !recording.isDeleted, recording.modelContext != nil,
-                  TranscriptionJobManager.isDefaultTitle(recording.title),
+                  TranscriptionJobManager.isUnnamed(recording.title, appTitle: recording.appTitle),
                   !jobManager.isActive(recording.id) else { continue }
             // Noted before the await: a try that never returns counts too.
             tried[recording.id.uuidString] = Int64(Date().timeIntervalSince1970 * 1000)

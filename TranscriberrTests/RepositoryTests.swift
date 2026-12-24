@@ -294,8 +294,10 @@ final class RepositoryTests: XCTestCase {
             (0, 1, "hey", "ME", "Yuri"),
             (1, 2, "sup", "SPEAKER_00", "Lana"),
         ])
+        a.startedAtMillis = 7_000
         let merged = try await repo.merge(a, b)
         XCTAssertEqual(merged.createdAtMillis, max(a.createdAtMillis, b.createdAtMillis))
+        XCTAssertEqual(merged.startedAtMillis, 7_000, "the earlier part's start")
         defer { tempFiles.append(URL(fileURLWithPath: merged.audioPath)) }
 
         XCTAssertEqual(merged.segments.count, 4)
@@ -436,6 +438,8 @@ final class RepositoryTests: XCTestCase {
             (2, 3, "c", "ME", "Yuri"),
             (3, 4, "d", "SPEAKER_00", "Len"),
         ])
+        // Recovered after a crash, say: the start is known, whatever the row's date.
+        rec.startedAtMillis = 1_000_000
         let (first, second) = try await repo.split(rec, atSeconds: 2.0)
         defer {
             tempFiles += tempFilesForSplitHalf(first)
@@ -443,6 +447,8 @@ final class RepositoryTests: XCTestCase {
         }
 
         XCTAssertEqual(first.title, "Meeting (1)")
+        XCTAssertEqual(first.startedAtMillis, 1_000_000)
+        XCTAssertEqual(second.startedAtMillis, 1_002_000)
         XCTAssertEqual(second.title, "Meeting (2)")
         XCTAssertEqual(first.durationSeconds, 2, accuracy: 0.05)
         XCTAssertEqual(second.durationSeconds, 2, accuracy: 0.05)

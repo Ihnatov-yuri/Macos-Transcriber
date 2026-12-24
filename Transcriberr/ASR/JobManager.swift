@@ -100,17 +100,19 @@ final class TranscriptionJobManager: @unchecked Sendable {
     /// 13:08", "Recording 2026-10-26 …"). The launch catch-up uses this alone:
     /// it names what has no name yet, and leaves generated titles be.
     nonisolated static func isDefaultTitle(_ title: String) -> Bool {
-        // A whole date, or the digits of a file name: "Meeting 2 with Kees"
-        // and "Meeting 1-1 Len" are typed.
-        title.range(of: #"^(Meeting|Recording)([ _]\d{1,4}[-/.] ?\d{1,2}[-/.] ?\d|_\d{10})"#,
+        // The whole title: a date and perhaps a time, or a file name's
+        // stamp. "Meeting 2 with Kees" and "Meeting 26/10/2026 budget" are
+        // typed.
+        title.range(of: #"^(Meeting|Recording) \d{1,4}[-/.] ?\d{1,2}[-/.] ?\d{1,4}\.?,?(\s+\d{1,2}[:.]\d{2}([:.]\d{2})?(\s?[AaPp]\.?\s?[Mm]\.?)?)?$"#,
                     options: .regularExpression) != nil
+            || title.range(of: #"^(Meeting|Recording)_\d[0-9A-Za-z_-]{9,}$"#, options: .regularExpression) != nil
     }
 
     /// Whether a finished run may name the recording: only a default title,
     /// or one the app gave it (`Recording.appTitle`). Going by how a title
     /// looks replaced typed ones such as "CBQ weekly".
     nonisolated static func shouldAutoTitle(_ title: String, appTitle: String?) -> Bool {
-        isDefaultTitle(title) || title == appTitle
+        isDefaultTitle(title) || (appTitle != nil && title == appTitle)
     }
 
     /// An imported file's name that a run may replace: a plain one, such as

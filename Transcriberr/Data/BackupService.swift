@@ -57,6 +57,9 @@ nonisolated enum BackupService {
         var tagNames: [String]
         /// Nil in backups made before the Archive existed.
         var archivedAtMillis: Int64?
+        /// Nil in backups made before 5.14.
+        var startedAtMillis: Int64?
+        var appTitle: String?
         var segments: [SegmentDTO]
     }
 
@@ -91,6 +94,7 @@ nonisolated enum BackupService {
             speakerNamesJSON: r.speakerNamesJSON, folderName: r.folder?.name,
             tagNames: r.tags.map(\.name).sorted(),
             archivedAtMillis: r.archivedAtMillis,
+            startedAtMillis: r.startedAtMillis, appTitle: r.appTitle,
             segments: r.segments.sorted { $0.startSeconds < $1.startSeconds }.map {
                 SegmentDTO(startSeconds: $0.startSeconds, endSeconds: $0.endSeconds, text: $0.text,
                            language: $0.language, speaker: $0.speaker, speakerName: $0.speakerName)

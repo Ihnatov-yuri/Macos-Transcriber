@@ -41,7 +41,7 @@ final class AutoTitleDefaultTitleTests: XCTestCase {
 
     func testDefaultTitlesAreNamed() {
         for title in ["Meeting 26/10/2026, 13:08", "Recording 2026-10-26 12:24", "Meeting 10/26/26, 1:08 PM",
-                      "Meeting 26.10.26, 13:08", "Meeting 26. 10. 2026 13:08", "Recording_1792141249733",
+                      "Meeting 26.10.26, 13:08", "Meeting 26. 10. 2026 13:08", "Meeting 10/26/26, 1:08\u{202F}PM", "Recording_1792141249733",
                       "Recording_2026-10-26_12-24-00-AB12"] {
             XCTAssertTrue(Jobs.isDefaultTitle(title), title)
             XCTAssertTrue(Jobs.shouldAutoTitle(title, appTitle: nil), title)
@@ -52,7 +52,8 @@ final class AutoTitleDefaultTitleTests: XCTestCase {
     /// was taken for one the app had made.
     func testTypedTitlesAreKept() {
         for title in ["CBQ weekly", "1-1 Len", "Roadmap Q1 2027", "Meeting prep for Kees", "Meeting 2 with Kees",
-                      "Meeting 1-1 Len", "Recordings of the team", "Call with Kees",
+                      "Meeting 1-1 Len", "Meeting 26/10/2026 budget review with Kees",
+                      "Meeting 26/10/2026, 13:08 + CBQ weekly", "Recording_2026 plans", "Recordings of the team", "Call with Kees",
                       "Node Migration And Bot Updates: follow-up"] {
             XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: nil), title)
             XCTAssertFalse(Jobs.shouldAutoTitle(title, appTitle: "Kiosk Rollout Plan"), title)

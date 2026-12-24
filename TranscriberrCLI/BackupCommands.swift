@@ -109,6 +109,8 @@ func cmdRestoreBackups(dryRun: Bool) -> Int32 {
                 if let folderName = dto.folderName { r.folder = findOrCreateFolder(named: folderName) }
                 r.tags = dto.tagNames.map { findOrCreateTag(named: $0) }
                 r.archivedAtMillis = dto.archivedAtMillis
+                r.startedAtMillis = dto.startedAtMillis
+                r.appTitle = dto.appTitle
                 context.insert(r)
                 for seg in dto.segments {
                     let s = Segment(startSeconds: seg.startSeconds, endSeconds: seg.endSeconds,

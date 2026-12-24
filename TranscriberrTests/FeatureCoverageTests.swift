@@ -185,7 +185,7 @@ final class FeatureCoverageTests: XCTestCase {
         try TranscriptExporter.export(recording: rec, to: out)
 
         let txt = try String(contentsOf: out.appendingPathComponent("meet.txt"), encoding: .utf8)
-        XCTAssertEqual(txt, "Kees: First line\nSPEAKER_01: Second line\nKees: Third\nNo speaker")
+        XCTAssertEqual(txt, "Kees: First line\nSpeaker 2: Second line\nKees: Third\nNo speaker")
         let speakers = try JSONDecoder().decode(
             [String: String].self, from: Data(contentsOf: out.appendingPathComponent("meet.speakers.json")))
         XCTAssertEqual(speakers, ["SPEAKER_00": "Kees"], "one name per speaker, unnamed speakers left out")

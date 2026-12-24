@@ -276,6 +276,8 @@ final class RecordModel {
     /// still idle and return nil, leaving the first start to open the mic with
     /// nothing on screen able to stop it.
     private var isStarting = false
+    /// When the running recording began, for its Library row.
+    private var sessionStartedAt: Date?
 
     /// "Continue recording" after a crash: the same kind of recording as
     /// the one cut short, whatever the Meeting switch says now.
@@ -350,6 +352,7 @@ final class RecordModel {
                 }
                 try await container.recorder.start()
             }
+            sessionStartedAt = Date()
             uiState = .recording
             RecordingActivity.shared.begin()
             if let next {
@@ -466,6 +469,8 @@ final class RecordModel {
             // transcode. The recording is fully safe and visible before
             // any compression happens at all.
             let recording = Recording(title: title, audioPath: url.path, durationSeconds: duration)
+            recording.appTitle = title
+            recording.startedAtMillis = sessionStartedAt.map { Int64($0.timeIntervalSince1970 * 1000) }
             // Pending BEFORE the row becomes visible: with auto-transcribe on,
             // compression starts only after the job has decoded the WAV, and
             // a merge/split started in that gap must still wait it out (see

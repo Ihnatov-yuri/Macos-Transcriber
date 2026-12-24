@@ -55,8 +55,12 @@ final class Recording {
     /// of "All", the folder chips, Ask and the CLI/MCP unless asked for.
     var archivedAtMillis: Int64?
     var isArchived: Bool { archivedAtMillis != nil }
-    /// The title the app itself last gave this recording: a generated one,
-    /// or an imported file's name. A run may replace the title only while it
+    /// When it began, by the clock: a paused recording is longer than its
+    /// audio. Nil for imports and for rows made before 5.14 (`startedAt`
+    /// then works it out).
+    var startedAtMillis: Int64?
+    /// The title the app itself last gave this recording: the default one, a
+    /// generated one, or an imported file's name. A run may replace the title only while it
     /// is still this one or a default ("Meeting <date>"), so a title the
     /// user typed is kept.
     var appTitle: String?

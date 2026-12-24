@@ -108,11 +108,11 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
                 }
                 guard self.player.map(ObjectIdentifier.init) == loaded else { return }
                 // Unless the user already played or clicked a line meanwhile.
-                if self.seekGeneration == generationAtLoad, !self.isPlaying { self.seek(to: startAt) }
+                if self.seekGeneration == generationAtLoad, !self.isPlaying { self.move(to: startAt) }
             }
             // The same recording's file was replaced while it played: carry
             // on from where it was, after the seek above.
-            if resumePlaying, self.player.map(ObjectIdentifier.init) == loaded, !self.isPlaying { self.play() }
+            if resumePlaying, self.player.map(ObjectIdentifier.init) == loaded, !self.isPlaying { self.start() }
         }
         // Background waveform extraction. The array updates SwiftUI once the
         // peaks are ready — until then the player bar shows the plain track.
@@ -131,6 +131,11 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
     }
 
     func play() {
+        jumpCount &+= 1
+        start()
+    }
+
+    private func start() {
         guard let player else { return }
         // Play from the end = replay from the start, like every other player.
         if duration > 0, currentTime >= duration - 0.05 {
@@ -145,6 +150,11 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
     func toggle() { isPlaying ? pause() : play() }
 
     func seek(to seconds: Double) {
+        jumpCount &+= 1
+        move(to: seconds)
+    }
+
+    private func move(to seconds: Double) {
         guard let player else { return }
         // Exact, and reflected at once. The default tolerance can land a
         // compressed file well off the line that was clicked, and while
@@ -154,7 +164,6 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
         seekGeneration &+= 1
         let generation = seekGeneration
         currentTime = target
-        seekCount &+= 1
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -168,8 +177,10 @@ nonisolated final class AudioPlayerController: @unchecked Sendable {
     /// While a seek is in flight, periodic ticks still carry the old time.
     @ObservationIgnored private var seeking = false
     @ObservationIgnored private var seekGeneration = 0
-    /// Counts seeks, so the transcript can go to where one landed.
-    private(set) var seekCount = 0
+    /// Counts the seeks and plays someone asked for, so the transcript goes
+    /// to the playing line then. Not the ones `load` makes when the file is
+    /// replaced under an open recording.
+    private(set) var jumpCount = 0
 
     private func teardown() {
         waveformTask?.cancel()

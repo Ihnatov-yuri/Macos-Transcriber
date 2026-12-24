@@ -91,6 +91,17 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNil(old.archivedAtMillis)
     }
 
+    func testBackupCarriesTheStartAndTheAppsOwnTitle() throws {
+        let rec = try make("a")
+        rec.startedAtMillis = 5
+        rec.appTitle = "a"
+        BackupService.backupRecording(rec)
+        BackupService.flush()
+        let dto = try XCTUnwrap(BackupService.allRecordingBackups().first { $0.id == rec.id })
+        XCTAssertEqual(dto.startedAtMillis, 5)
+        XCTAssertEqual(dto.appTitle, "a")
+    }
+
     // MARK: - What the archive hides
 
     func testAskReadsTheArchiveOnlyWhenAsked() throws {

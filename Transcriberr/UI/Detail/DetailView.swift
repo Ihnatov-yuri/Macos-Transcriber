@@ -1600,10 +1600,7 @@ struct TranscriptPane: View {
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting, player.isPlaying { following = false }
                 }
-                .onChange(of: player.isPlaying) { _, playing in
-                    if playing { followAgain(proxy) }
-                }
-                .onChange(of: player.seekCount) { followAgain(proxy) }
+                .onChange(of: player.jumpCount) { followAgain(proxy) }
                 .onChange(of: recording.id) { following = true }
                 .overlay(alignment: .bottom) {
                     if !following, player.isPlaying {
@@ -2187,7 +2184,7 @@ enum RecordingRename {
             let new = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !new.isEmpty {
                 recording.title = new
-                // The user's from here on, even when saved unchanged.
+                // The user's from here on, a generated title saved unchanged too.
                 recording.appTitle = nil
                 // Explicit save + backup: main-context autosave would get
                 // there eventually, but the file shadow only refreshes on

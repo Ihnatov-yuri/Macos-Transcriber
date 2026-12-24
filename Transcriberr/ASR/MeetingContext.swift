@@ -222,8 +222,8 @@ nonisolated struct MeetingContext: Codable, Sendable, Equatable {
         return nil
     }
 
-    /// The start the Library shows. Where the file does not carry one:
-    /// a split or merged recording's row keeps when the meeting ended, so its
+    /// The start of a recording whose row has none. Where the file name does
+    /// not tell either: a split or merged recording's row keeps when the meeting ended, so its
     /// start is its length before that (the gap between merged parts is not
     /// known); an imported file has only the time it was imported.
     static func shownStart(audioPath: String, createdAtMillis: Int64, duration: Double) -> Date {
@@ -425,6 +425,11 @@ nonisolated struct MeetingContext: Codable, Sendable, Equatable {
 extension Recording {
     /// When it began; `createdAtMillis` is when it stopped.
     var startedAt: Date {
+        if let startedAtMillis { return Date(timeIntervalSince1970: Double(startedAtMillis) / 1000) }
+        return workedOutStart
+    }
+
+    private var workedOutStart: Date {
         MeetingContext.shownStart(audioPath: audioPath, createdAtMillis: createdAtMillis, duration: durationSeconds)
     }
 }

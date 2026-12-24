@@ -92,6 +92,7 @@ nonisolated enum WavRepair {
                 audioPath: url.path,
                 createdAtMillis: Int64(created.timeIntervalSince1970 * 1000),
                 durationSeconds: seconds)
+            recording.startedAtMillis = recording.createdAtMillis
             do {
                 try repository.save(recording)
                 imported.append(recording)

@@ -26,6 +26,15 @@ final class LibraryReadingTests: XCTestCase {
         XCTAssertEqual(start("split_1_a.m4a", minutes: .nan), Double(stop))
     }
 
+    /// A paused recording is longer than its audio, and a recovered or
+    /// imported one's row does not hold its stop: the stored start wins.
+    func testStoredStartWins() throws {
+        let rec = Recording(title: "T", audioPath: "/r/Recording_2020-01-01_10-00-00-AB12.m4a",
+                            createdAtMillis: stop, durationSeconds: 600)
+        rec.startedAtMillis = stop - 3_900_000
+        XCTAssertEqual(rec.startedAt.timeIntervalSince1970 * 1000, Double(stop - 3_900_000))
+    }
+
     func testUnnamedSpeakersReadAsOnScreen() {
         XCTAssertEqual(SpeakerLabel.shown(nil, key: "SPEAKER_01"), SpeakerLabel.display(nil, key: "SPEAKER_01"))
         XCTAssertEqual(SpeakerLabel.shown("Kees", key: "SPEAKER_01"), "Kees")
@@ -115,6 +124,15 @@ final class LibraryReadingTests: XCTestCase {
         let before = player.currentTime
         try await Task.sleep(for: .seconds(2))
         XCTAssertGreaterThan(player.currentTime, before + 1)
+        XCTAssertEqual(offset(), reading, accuracy: 2)
+
+        // The file replaced under an open recording (compression after Stop)
+        // is not a jump someone asked for.
+        let jumps = player.jumpCount
+        player.load(url: wav, startAt: player.currentTime, resumePlaying: true)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.jumpCount, jumps)
         XCTAssertEqual(offset(), reading, accuracy: 2)
 
         // A seek picks the playing line up again.

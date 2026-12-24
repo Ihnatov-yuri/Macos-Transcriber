@@ -244,6 +244,7 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         let segsA = values(a), segsB = values(b)
         let titleA = a.title, titleB = b.title
         let createdB = b.createdAtMillis
+        let startedA = Int64(a.startedAt.timeIntervalSince1970 * 1000)
         // Archived only when both sources were; taken now, as a value.
         let archivedStamp = a.isArchived && b.isArchived ? a.archivedAtMillis : nil
         let offsetSeconds = Double(sa.count) / AudioDecoder.sampleRate
@@ -339,6 +340,7 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         // Archived only when both sources were: one from the Library brings
         // the result back to the Library.
         merged.archivedAtMillis = archivedStamp
+        merged.startedAtMillis = startedA
         do {
             try save(merged)
         } catch {
@@ -638,6 +640,9 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             transcribedWithBackend: recording.transcribedWithBackend,
             transcribedWithModel: recording.transcribedWithModel,
             translateToEnglish: recording.translateToEnglish)
+        let started = Int64(recording.startedAt.timeIntervalSince1970 * 1000)
+        first.startedAtMillis = started
+        second.startedAtMillis = started + Int64(cutSeconds * 1000)
         for half in [first, second] {
             // Stay where the source lives, and keep its tags/run settings —
             // both halves are still the same underlying material.
@@ -1053,6 +1058,7 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
     /// audio stays on disk, as with any deleted recording.
     func adoptJoin(_ joined: Recording, title: String, replacing parts: [Recording]) throws {
         joined.title = title
+        joined.appTitle = title
         for part in parts where part.id != joined.id && !part.isDeleted && part.modelContext != nil {
             context.delete(part)
             removePendingTask(part.id, save: false)

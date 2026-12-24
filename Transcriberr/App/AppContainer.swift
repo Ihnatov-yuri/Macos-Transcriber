@@ -442,7 +442,8 @@ nonisolated final class AppContainer: @unchecked Sendable {
         }
         // Captured before the (possibly model-loading) await: a title the
         // user types while the model thinks must win over the generated one.
-        let titleBefore = recording.title
+        // `appTitle` too: saving the title unchanged in Rename keeps it.
+        let titleBefore = recording.title, appTitleBefore = recording.appTitle
 
         // Titles are text generation — run on the configured text engine.
         let kind = uiPrefs.textEngine.supportsTextGeneration ? uiPrefs.textEngine : .localText
@@ -461,7 +462,7 @@ nonisolated final class AppContainer: @unchecked Sendable {
             // crash (same guard as JobManager's), and so is the backup
             // rewrite below reading one.
             guard !recording.isDeleted, recording.modelContext != nil else { return }
-            guard recording.title == titleBefore else {
+            guard recording.title == titleBefore, recording.appTitle == appTitleBefore else {
                 AppLog.info("app", "auto-title skipped — the title changed while it was generated")
                 return
             }

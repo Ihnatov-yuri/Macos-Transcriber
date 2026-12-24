@@ -10,7 +10,7 @@
 
 Your titles stay yours, and reading along during playback is calmer.
 
-- A title you typed is never replaced. A new run, or Super finishing in the background, could rename a recording you had named yourself if the title was plain words, such as "CBQ weekly". Now only default titles and titles Transcriberr wrote are updated.
+- A title you typed is never replaced. A new run, or Super finishing in the background, could rename a recording you had named yourself if the title was plain words, such as "CBQ weekly". Now only default titles and titles Transcriberr itself wrote are updated. Titles your recordings already have all stay as they are.
 - The Library shows when a recording started. It used to show when it stopped. Imported files show when they were imported.
 - During playback you can scroll away and read: the transcript stays where you are. Back to current line, Play, or a click in the waveform takes you back to what is playing.
 - Unnamed speakers have the same label everywhere. Copy, Share and the exported text, Markdown and WebVTT files say Speaker 2, as the screen does, instead of SPEAKER_01, and Copy transcript in the Library no longer leaves them out.

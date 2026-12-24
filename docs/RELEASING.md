@@ -68,20 +68,24 @@ Export the identity (.p12) to the password manager with the update key.
    ./scripts/release-gate.sh --reviewed
    ```
 
-6. **Push main without a tag.** CI and E2E run on the commit before it becomes a
-   release.
+6. **Push main without a tag.**
    ```bash
    git push origin main
    ```
 
 7. **Run the release gate.** It builds and signs the Release app and the
-   command-line tool from this commit, waits for CI and E2E, and replays real
+   command-line tool from this commit, runs the app tests and the end-to-end checks
+   on this Mac, and replays real
    meetings through the build (`scripts/replay-check.sh`). It ends with what the
    installed app logged in normal use (`scripts/field-report.sh`). Nobody tests
    the build by hand, so the gate has no skip switches.
    ```bash
-   ./scripts/release-gate.sh --build --wait
+   ./scripts/release-gate.sh --build
    ```
+   The GitHub workflows run on the push as a background check. The gate prints how
+   they stand and does not wait for them; look again after publishing, and fix a
+   failure in a new version.
+
    Go on only after `GATE PASSED`. A failed check is fixed in a new commit,
    and steps 5 to 7 run again.
 

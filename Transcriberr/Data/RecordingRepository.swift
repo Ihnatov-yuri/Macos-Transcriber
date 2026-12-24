@@ -243,6 +243,8 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         }
         let segsA = values(a), segsB = values(b)
         let titleA = a.title, titleB = b.title
+        let unnamed = TranscriptionJobManager.isUnnamed(titleA, appTitle: a.appTitle)
+            && TranscriptionJobManager.isUnnamed(titleB, appTitle: b.appTitle)
         let createdB = b.createdAtMillis
         let startedA = Int64(a.startedAt.timeIntervalSince1970 * 1000)
         // Archived only when both sources were; taken now, as a value.
@@ -341,6 +343,8 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
         // the result back to the Library.
         merged.archivedAtMillis = archivedStamp
         merged.startedAtMillis = startedA
+        // Two unnamed recordings: a run may still name the result.
+        if unnamed { merged.appTitle = merged.title }
         do {
             try save(merged)
         } catch {
@@ -642,8 +646,13 @@ nonisolated final class RecordingRepository: @unchecked Sendable {
             translateToEnglish: recording.translateToEnglish)
         let started = Int64(recording.startedAt.timeIntervalSince1970 * 1000)
         first.startedAtMillis = started
-        second.startedAtMillis = started + Int64(cutSeconds * 1000)
+        // Counted back from the end when that is later: a pause, or the gap
+        // between merged meetings, is not in the audio's length.
+        second.startedAtMillis = max(started + Int64(cutSeconds * 1000),
+                                     recording.createdAtMillis - Int64((totalSeconds - cutSeconds) * 1000))
+        let unnamed = TranscriptionJobManager.isUnnamed(recording.title, appTitle: recording.appTitle)
         for half in [first, second] {
+            if unnamed { half.appTitle = half.title }
             // Stay where the source lives, and keep its tags/run settings —
             // both halves are still the same underlying material.
             // Only a folder and tags still alive: one deleted mid-split would

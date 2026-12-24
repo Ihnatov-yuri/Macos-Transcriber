@@ -105,7 +105,16 @@ final class TranscriptionJobManager: @unchecked Sendable {
         // typed.
         title.range(of: #"^(Meeting|Recording) \d{1,4}[-/.] ?\d{1,2}[-/.] ?\d{1,4}\.?,?(\s+\d{1,2}[:.]\d{2}([:.]\d{2})?(\s?[AaPp]\.?\s?[Mm]\.?)?)?$"#,
                     options: .regularExpression) != nil
-            || title.range(of: #"^(Meeting|Recording)_\d[0-9A-Za-z_-]{9,}$"#, options: .regularExpression) != nil
+            || title.range(of: #"^(Meeting|Recording)_(\d{10,}|\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-[0-9A-Za-z]+)?)$"#, options: .regularExpression) != nil
+    }
+
+    /// A recording nobody has named yet, for the launch catch-up. The app's
+    /// own title counts while it starts as a default does: some regions write
+    /// dates `isDefaultTitle` does not know, and the parts of a split carry
+    /// "(1)" after theirs.
+    nonisolated static func isUnnamed(_ title: String, appTitle: String?) -> Bool {
+        isDefaultTitle(title) || (appTitle != nil && title == appTitle
+            && title.range(of: #"^(Meeting|Recording)[ _]\d"#, options: .regularExpression) != nil)
     }
 
     /// Whether a finished run may name the recording: only a default title,

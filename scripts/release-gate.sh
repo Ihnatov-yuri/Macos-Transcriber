@@ -5,7 +5,6 @@
 #
 #   scripts/release-gate.sh              # check; exit 1 when anything FAILs
 #   scripts/release-gate.sh --build      # build and sign the Release app and CLI first
-#   scripts/release-gate.sh --wait       # wait for this commit's CI and E2E runs to finish
 #   scripts/release-gate.sh --reviewed   # record that the changes since the last tag were
 #                                        # code-reviewed and the findings fixed, then exit
 #
@@ -15,19 +14,21 @@
 #   tests     app or CLI code changed since the last tag => a test changed too
 #             (NO_TEST_REASON="why" lets a release through and prints the reason)
 #   review    `--reviewed` was recorded for exactly these changes
-#   ci        the CI and E2E workflows are green on this commit
+#   pushed    the commit is on origin/main
 #   build     `--build` built the Release app AND the CLI from exactly this commit,
 #             both carry this version, and the app's signature verifies
+#   suites    the app tests and scripts/ci-e2e.sh pass on this Mac
 #   replay    scripts/replay-check.sh: real meetings, WER against the baseline
 #             (with Super when ASR/ or Audio/ changed)
+#   github    how the CI and E2E workflows stand; printed, never fails the gate
 #   field     scripts/field-report.sh: what the installed build logged in real
 #             use; printed for reading, never fails the gate
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
-BUILD=0; WAIT=0; MARK=0
+BUILD=0; MARK=0
 for a in "$@"; do
   case "$a" in
-    --build) BUILD=1 ;; --wait) WAIT=1 ;; --reviewed) MARK=1 ;;
+    --build) BUILD=1 ;; --reviewed) MARK=1 ;;
     *) echo "unknown option: $a" >&2; exit 64 ;;
   esac
 done
@@ -82,24 +83,9 @@ elif [ -f "$STATE/reviewed-$CHANGES_ID" ]; then ok review "recorded $(cat "$STAT
 else bad review "review 'git diff $RANGE', fix the findings, then: scripts/release-gate.sh --reviewed"
 fi
 
-# --- ci
-if ! git merge-base --is-ancestor "$SHA" origin/main 2>/dev/null; then
-  bad ci "commit not pushed: git push origin main (no tag), then rerun with --wait"
-else
-  runs() { gh run list --commit "$SHA" --json name,status,conclusion,databaseId 2>/dev/null; }
-  if [ "$WAIT" = 1 ]; then
-    for id in $(runs | python3 -c 'import json,sys; [print(r["databaseId"]) for r in json.load(sys.stdin) if r["status"]!="completed"]'); do
-      gh run watch "$id" --interval 30 >/dev/null 2>&1 || true
-    done
-  fi
-  C="$(runs | python3 -c '
-import json,sys
-r={}
-for x in json.load(sys.stdin):  # newest first: the latest run of each workflow decides
-    r.setdefault(x["name"], x["conclusion"] or x["status"])
-print(" ".join(n + "=" + r.get(n, "missing") for n in ("CI", "E2E")))' 2>/dev/null)"
-  if [ "$C" = "CI=success E2E=success" ]; then ok ci "$C"; else bad ci "${C:-gh could not list runs} (rerun with --wait while they are in progress)"; fi
-fi
+# --- pushed
+if git merge-base --is-ancestor "$SHA" origin/main 2>/dev/null; then ok pushed "on origin/main"
+else bad pushed "git push origin main (no tag), then rerun"; fi
 
 # --- build
 REL="$ROOT/.build/xcode/Build/Products/Release"
@@ -138,6 +124,33 @@ CLIV="$(otool -s __TEXT __info_plist -V "$REL/transcriberrcli" 2>/dev/null | gre
 codesign --verify --deep "$REL/Transcriberr.app" 2>/dev/null || B+="app signature does not verify (scripts/package.sh); "
 if [ -z "$B" ]; then ok build "app and CLI are $V, built from ${SHA[1,7]}, signed"; BUILD_OK=1; else bad build "$B(rerun with --build)"; BUILD_OK=0; fi
 
+# --- suites
+# Run here, not on GitHub: its shared Macs can keep a release waiting. A pass
+# is kept for the commit, so a rerun of the gate does not repeat it.
+# A window of the test app opens for a moment; no microphone, no hotkeys.
+SUITES="$STATE/suites"
+if [ "$(cat "$SUITES" 2>/dev/null)" = "$SHA" ]; then ok suites "app tests and end-to-end checks passed on this commit"
+elif [ "$BUILD_OK" != 1 ]; then bad suites "not run: there is no current build"
+else
+  echo "running the app tests…"
+  U="$STATE/tests.log"; E="$STATE/e2e.log"
+  # Derived data outside ~/Documents: the test host would wait on a folder prompt.
+  xcodebuild test -project Transcriberr.xcodeproj -scheme Transcriberr -destination "platform=macOS" \
+    -derivedDataPath "$HOME/Library/Caches/transcriberr-test-dd" \
+    -skipPackagePluginValidation -skipMacroValidation > "$U" 2>&1
+  URC=$?
+  N="$(grep -oE 'Executed [0-9]+ tests, with .*failures?' "$U" | tail -1)"
+  echo "running the end-to-end checks…"
+  E2E_OUT="$STATE/e2e" E2E_SKIP_WHISPER=1 E2E_EXPECT_VERSION="$V" scripts/ci-e2e.sh "$REL/transcriberrcli" > "$E" 2>&1
+  ERC=$?
+  if [ "$URC" = 0 ] && grep -q "TEST SUCCEEDED" "$U" && [ "$ERC" = 0 ]; then
+    echo "$SHA" > "$SUITES"; ok suites "$N; end-to-end $(grep -E '^PASS [0-9]+' "$E" | cut -d'(' -f1)"
+  else
+    bad suites "app tests exit $URC ($U), end-to-end exit $ERC ($E)"
+    grep -E "Test Case.*failed" "$U" | sort -u | sed 's/^/      /'; grep -E "^FAIL  " "$E" | sed 's/^/      /'
+  fi
+fi
+
 # --- replay
 if [ "$BUILD_OK" = 1 ]; then
   SUPER=""
@@ -149,6 +162,12 @@ if [ "$BUILD_OK" = 1 ]; then
 else
   bad replay "not run: there is no current build to replay"
 fi
+
+# --- github
+# Reported, never waited for: read it again after publishing.
+echo; echo "GitHub checks on this commit (they do not hold up a release):"
+gh run list --commit "$SHA" --json name,status,conclusion,headBranch \
+  -q '.[]|"   \(.name) on \(.headBranch): \(if .conclusion == "" then .status else .conclusion end)"' 2>/dev/null || echo "   could not list them"
 
 # --- field
 echo; scripts/field-report.sh 7 | sed 's/^/   /'

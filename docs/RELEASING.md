@@ -127,6 +127,16 @@ Export the identity (.p12) to the password manager with the update key.
 12. **Install on this Mac** with Update in the running app, or by copying the
     packaged app into /Applications while Transcriberr is closed.
 
+13. **Update the copy that AI assistants use**, once the new app has been opened
+    (it upgrades the library, and a newer tool cannot read an older library):
+    ```bash
+    ./scripts/install-cli.sh
+    ```
+    It installs the command-line tool in
+    `~/Library/Application Support/TranscriberrCLI`, where the MCP settings point,
+    after checking that the new copy reads the library. The release gate says when
+    this step was missed.
+
 ## How installed copies update
 
 - **Check.** With the user's consent, asked once on first launch, the app fetches

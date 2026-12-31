@@ -23,6 +23,8 @@
 #   github    how the CI and E2E workflows stand; printed, never fails the gate
 #   field     scripts/field-report.sh: what the installed build logged in real
 #             use; printed for reading, never fails the gate
+#   assistants  whether the MCP copy of the CLI matches the installed app
+#             (scripts/install-cli.sh); printed, never fails the gate
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 BUILD=0; MARK=0
@@ -171,6 +173,10 @@ gh run list --commit "$SHA" --json name,status,conclusion,headBranch \
 
 # --- field
 echo; scripts/field-report.sh 7 | sed 's/^/   /'
+
+# --- assistants
+# Printed only: before a release the copy belongs to the installed version.
+echo; scripts/install-cli.sh --check | sed 's/^/   /'
 
 echo; echo "== summary"
 print -l -- "${SUMMARY[@]}"

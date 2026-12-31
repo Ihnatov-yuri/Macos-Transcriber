@@ -113,13 +113,13 @@ The same box also files meetings and changes settings. "Put the missing meetings
 
 `transcriberrcli` ships next to the app. Its `kb` commands (`list`, `search`, `get`, `outputs`, `folders`, `tags`, `stats`) print the library as versioned JSON, and `transcriberrcli mcp` runs an MCP server with the same six tools (`kb_list`, `kb_search`, `kb_get_transcript`, `kb_get_outputs`, `kb_folders_tags`, `kb_stats`). Both open the store with saving disabled, so they can read while the app is running and can never change or migrate anything. Transcripts come back clean or verbatim, as you ask.
 
-An MCP client starts it as a stdio server, with the Release build's binary as the command and `mcp` as its argument:
+An MCP client starts it as a stdio server. `scripts/install-cli.sh` puts the Release build in a folder that cleaning the build does not touch; that binary is the command and `mcp` its argument:
 
 ```json
 {
   "mcpServers": {
     "transcriberr": {
-      "command": "/path/to/Transcriberr/.build/xcode/Build/Products/Release/transcriberrcli",
+      "command": "/Users/you/Library/Application Support/TranscriberrCLI/transcriberrcli",
       "args": ["mcp"]
     }
   }

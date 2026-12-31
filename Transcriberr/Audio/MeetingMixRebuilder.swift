@@ -63,6 +63,7 @@ nonisolated enum MeetingMixRebuilder {
             async let sysTask = decoder.decodeAll(file: sysURL)
             var rawMic = try await rawMicTask
             let sys = try await sysTask
+            RawMicMode.restoreSaved(&rawMic, sys: sys)
             // The same voice-print guided canceller the transcript gets.
             let voiceprint = VoiceprintStore.load()
             let micSuffix = try await MicMute.apply(to: &rawMic, main: mainURL, print: voiceprint)

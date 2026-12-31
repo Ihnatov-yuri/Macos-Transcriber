@@ -264,9 +264,10 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
         }
         do {
             try ExceptionTrap.run {
+                let builtInMic = RawMicMode.builtInDevice(of: input)
                 input.removeTap(onBus: 0)
                 input.installTap(onBus: 0, bufferSize: 4096, format: nativeFormat) { @Sendable [weak self] buf, _ in
-                    self?.ingest(buffer: buf)
+                    self?.ingest(buffer: buf, builtInMic: builtInMic)
                 }
             }
         } catch {
@@ -380,9 +381,10 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
 
         do {
             try ExceptionTrap.run {
+                let builtInMic = RawMicMode.builtInDevice(of: input)
                 input.removeTap(onBus: 0)
                 input.installTap(onBus: 0, bufferSize: 4096, format: nativeFormat) { @Sendable [weak self] buf, _ in
-                    self?.ingest(buffer: buf)
+                    self?.ingest(buffer: buf, builtInMic: builtInMic)
                 }
             }
         } catch {
@@ -499,8 +501,8 @@ nonisolated final class UtteranceCapture: @unchecked Sendable {
 
     // MARK: - Ingest (tap thread → ioQueue)
 
-    nonisolated private func ingest(buffer: AVAudioPCMBuffer) {
-        guard buffer.frameLength > 0, let mono = WavRecorder.downmixToMono(buffer) else { return }
+    nonisolated private func ingest(buffer: AVAudioPCMBuffer, builtInMic: AudioDeviceID?) {
+        guard buffer.frameLength > 0, let mono = WavRecorder.downmixToMono(buffer, rawArray: builtInMic.map(RawMicMode.isRawNow) ?? false) else { return }
         ioQueue.async { [weak self] in self?.enqueueAndDrain(mono) }
     }
 

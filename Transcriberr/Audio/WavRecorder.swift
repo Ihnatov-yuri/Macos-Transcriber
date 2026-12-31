@@ -338,9 +338,10 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         // installTap can also throw NSException on a bad format match.
         do {
             try ExceptionTrap.run {
+                let builtInMic = RawMicMode.builtInDevice(of: input)
                 input.removeTap(onBus: 0)
                 input.installTap(onBus: 0, bufferSize: 4096, format: nativeFormat) { @Sendable [weak self] buf, _ in
-                    self?.ingest(buffer: buf)
+                    self?.ingest(buffer: buf, builtInMic: builtInMic)
                 }
             }
         } catch {
@@ -471,9 +472,10 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         }
         do {
             try ExceptionTrap.run {
+                let builtInMic = RawMicMode.builtInDevice(of: input)
                 input.removeTap(onBus: 0)
                 input.installTap(onBus: 0, bufferSize: 4096, format: nativeFormat) { @Sendable [weak self] buf, _ in
-                    self?.ingest(buffer: buf)
+                    self?.ingest(buffer: buf, builtInMic: builtInMic)
                 }
             }
         } catch {
@@ -618,12 +620,12 @@ nonisolated final class WavRecorder: @unchecked Sendable {
     // Runs on AVAudioEngine's internal queue. We hop into our own serial
     // ioQueue immediately to keep AVAudioFile writes ordered.
 
-    nonisolated private func ingest(buffer: AVAudioPCMBuffer) {
+    nonisolated private func ingest(buffer: AVAudioPCMBuffer, builtInMic: AudioDeviceID?) {
         guard buffer.frameLength > 0 else { return }
         // Downmix N channels → mono here on the tap thread (also produces a
         // buffer we OWN, so it's safe to hold across the async hop — the tap
         // buffer itself is recycled the instant this callback returns).
-        guard let mono = Self.downmixToMono(buffer) else { return }
+        guard let mono = Self.downmixToMono(buffer, rawArray: builtInMic.map(RawMicMode.isRawNow) ?? false) else { return }
         ioQueue.async { [weak self] in
             self?.enqueueAndDrain(mono)
         }
@@ -634,7 +636,9 @@ nonisolated final class WavRecorder: @unchecked Sendable {
     /// silently outputs zeros on many multichannel inputs), so we mix by hand:
     /// average only the channels carrying signal in this buffer, so a lone
     /// live mic on a 9-channel device isn't attenuated by 8 silent channels.
-    nonisolated static func downmixToMono(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    /// `rawArray`: the built-in mic while a call app has it in its raw mode,
+    /// whose level needs restoring (see `RawMicMode`).
+    nonisolated static func downmixToMono(_ buffer: AVAudioPCMBuffer, rawArray: Bool = false) -> AVAudioPCMBuffer? {
         let frames = Int(buffer.frameLength)
         let channels = Int(buffer.format.channelCount)
         guard frames > 0, let data = buffer.floatChannelData else { return nil }
@@ -646,9 +650,16 @@ nonisolated final class WavRecorder: @unchecked Sendable {
         mono.frameLength = AVAudioFrameCount(frames)
         let out = mono.floatChannelData![0]
 
+        func finished() -> AVAudioPCMBuffer {
+            if rawArray {
+                RawMicMode.restoreLive(UnsafeMutableBufferPointer(start: out, count: frames),
+                                       sampleRate: buffer.format.sampleRate)
+            }
+            return mono
+        }
         if channels == 1 {
             memcpy(out, data[0], frames * MemoryLayout<Float>.size)
-            return mono
+            return finished()
         }
 
         // Find channels with actual energy (sparse scan for speed).
@@ -666,7 +677,7 @@ nonisolated final class WavRecorder: @unchecked Sendable {
             for c in mix { acc += data[c][i] }
             out[i] = acc * inv
         }
-        return mono
+        return finished()
     }
 
     /// Append the freshly-captured buffer and pull everything the converter

@@ -278,6 +278,7 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
                 async let sysTask = decoder.decodeAll(file: sysURL)
                 var rawMic = try await micTask
                 let sysSamples = try await sysTask
+                RawMicMode.restoreSaved(&rawMic, sys: sysSamples)
                 // What the user chose for this meeting's mic (see MicMute):
                 // the track on disk stays as recorded.
                 continuation.yield(.stage(text: String(localized: "Checking your microphone…"), fraction: 0.03))

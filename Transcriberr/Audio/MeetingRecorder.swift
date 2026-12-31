@@ -62,6 +62,8 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         /// `tapChannelCount`). The IO callback tells the two sources apart
         /// by it.
         var tapChannels = 2
+        /// The microphone is the Mac's own (see `RawMicMode`).
+        var micBuiltIn = false
         var warnedPositionalFallback = false
         var nativeRate: Double = 48_000
         /// Live-caption chunking (see `appendToChunkBuffer`).
@@ -789,6 +791,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
                 io.framesSeen = Self.convertFrameCount(io.framesSeen, from: io.nativeRate, to: graph.rate)
                 io.nativeRate = graph.rate
                 io.tapChannels = graph.tapChannels
+                io.micBuiltIn = graph.micBuiltIn
                 io.warnedPositionalFallback = false
                 io.micGain = 1
                 io.voiceMic?.setTargetRate(graph.rate)
@@ -972,6 +975,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             io.lastCheckpoint = 0
             io.lastPublishMs = 0
             io.tapChannels = tapChannels
+            io.micBuiltIn = graph.micBuiltIn
             io.warnedPositionalFallback = false
             io.nativeRate = nativeRate
             io.chunkBuffer.removeAll(keepingCapacity: true)
@@ -998,6 +1002,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
     private struct Graph {
         let rate: Double
         let tapChannels: Int
+        let micBuiltIn: Bool
     }
 
     /// Steps 0–2 of a capture graph: the echo filter, the system tap and
@@ -1092,7 +1097,9 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
         let layout = AudioInputDevices.inputStreamChannelCounts(aggID)
         let tapIndex = Self.tapBufferIndex(channelCounts: layout, tapChannels: tapChannels)
         AppLog.info("meeting", "aggregate input streams \(layout) (mic \(micStreams), tap \(tapChannels)ch) → tap buffer \(tapIndex.map(String.init) ?? "by position")")
-        return Graph(rate: nativeRate, tapChannels: tapChannels)
+        return Graph(rate: nativeRate, tapChannels: tapChannels,
+                     micBuiltIn: micUID != nil
+                        && AudioInputDevices.transportType(micID) == kAudioDeviceTransportTypeBuiltIn)
     }
 
     /// Step 4: the IO callback on our serial queue, and the device started.
@@ -1264,6 +1271,7 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
             io.warnedPositionalFallback = true
             AppLog.warn("meeting", "cannot tell tap from mic by channel count \(list.map(\.mNumberChannels)) — assuming the tap is the last buffer")
         }
+        var micIsRaw = false
         for (bi, b) in list.enumerated() {
             guard let raw = b.mData else { continue }
             let ch = max(1, Int(b.mNumberChannels))
@@ -1295,6 +1303,10 @@ nonisolated final class MeetingRecorder: @unchecked Sendable {
                 let m = s * inv
                 if isTap { sysMono[f] += m } else { micMono[f] += m }
             }
+            if !isTap, RawMicMode.isRaw(channels: ch, builtIn: io.micBuiltIn) { micIsRaw = true }
+        }
+        if micIsRaw {
+            micMono.withUnsafeMutableBufferPointer { RawMicMode.restoreLive($0, sampleRate: io.nativeRate) }
         }
         // Apple's echo filter, when on: the same mic with the far side's
         // echo already removed. A nil cycle (still priming, or the unit

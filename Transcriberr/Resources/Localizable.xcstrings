@@ -29404,18 +29404,18 @@
         }
       }
     },
-    "Whisper uses the first model when a recording's languages are English only, the second for anything else, auto-detect included. On the reference set, turbo compressed made English Super about 4x faster at the same accuracy; in Ukrainian every model but large-v3 lost 5-15 points. Speech models download automatically on first use: Parakeet v3/v2/UK (~0.6-1 GB each, Neural Engine) and the Whisper models picked here (0.5-3 GB, CoreML). Whisper models can also be downloaded ahead of time, or deleted, in Models.": {
+    "Whisper uses the English model when a recording is in English only, the Ukrainian model for Ukrainian, alone or with English, and the third for anything else. On Auto it listens to parts of the recording first and picks the model for the language it hears. On the reference set, turbo compressed made English Super about 4x faster at the same accuracy; in Ukrainian every model but large-v3 lost 5-15 points. Speech models download automatically on first use: Parakeet v3/v2/UK (~0.6-1 GB each, Neural Engine) and the Whisper models picked here (0.5-3 GB, CoreML). Whisper models can also be downloaded ahead of time, or deleted, in Models.": {
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Whisper бере першу модель, коли мови запису лише англійська, і другу для всього іншого, включно з автовизначенням. На еталонному наборі turbo compressed зробила англійський Super приблизно в 4 рази швидшим за тієї ж точності; в українській кожна модель, крім large-v3, втрачала 5-15 пунктів. Моделі мовлення завантажуються автоматично під час першого використання: Parakeet v3/v2/UK (~0,6-1 ГБ кожна, Neural Engine) і вибрані тут моделі Whisper (0,5-3 ГБ, CoreML). Моделі Whisper також можна завантажити заздалегідь або видалити в розділі «Моделі»."
+            "value": "Whisper бере англійську модель, коли запис лише англійською, українську модель для української, самої або разом з англійською, і третю для всього іншого. У режимі «Авто» він спершу слухає частини запису й вибирає модель для мови, яку чує. На еталонному наборі turbo compressed зробила англійський Super приблизно в 4 рази швидшим за тієї ж точності; в українській кожна модель, крім large-v3, втрачала 5-15 пунктів. Моделі мовлення завантажуються автоматично під час першого використання: Parakeet v3/v2/UK (~0,6-1 ГБ кожна, Neural Engine) і вибрані тут моделі Whisper (0,5-3 ГБ, CoreML). Моделі Whisper також можна завантажити заздалегідь або видалити в розділі «Моделі»."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Whisper gebruikt het eerste model als de talen van een opname alleen Engels zijn, het tweede voor al het andere, automatische detectie inbegrepen. Op de referentieset maakte turbo compressed Engelse Super ongeveer 4x sneller bij dezelfde nauwkeurigheid; in het Oekraïens verloor elk model behalve large-v3 5-15 punten. Spraakmodellen worden automatisch gedownload bij het eerste gebruik: Parakeet v3/v2/UK (~0,6-1 GB elk, Neural Engine) en de hier gekozen Whisper-modellen (0,5-3 GB, CoreML). Whisper-modellen kun je ook vooraf downloaden, of verwijderen, in Modellen."
+            "value": "Whisper gebruikt het Engelse model als een opname alleen in het Engels is, het Oekraïense model voor Oekraïens, alleen of samen met Engels, en het derde voor al het andere. Bij Auto luistert het eerst naar delen van de opname en kiest het model voor de taal die het hoort. Op de referentieset maakte turbo compressed Engelse Super ongeveer 4x sneller bij dezelfde nauwkeurigheid; in het Oekraïens verloor elk model behalve large-v3 5-15 punten. Spraakmodellen worden automatisch gedownload bij het eerste gebruik: Parakeet v3/v2/UK (~0,6-1 GB elk, Neural Engine) en de hier gekozen Whisper-modellen (0,5-3 GB, CoreML). Whisper-modellen kun je ook vooraf downloaden, of verwijderen, in Modellen."
           }
         }
       }

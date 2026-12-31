@@ -123,6 +123,37 @@ final class WhisperModelsTests: XCTestCase {
         XCTAssertFalse(WhisperModel.needsLanguageProbe(["English", "Ukrainian"]))
     }
 
+    /// An English meeting left on Auto stayed on large-v3 and ran about five
+    /// times slower than with the English model.
+    func testAutoRunTakesTheModelOfTheLanguageHeard() {
+        XCTAssertEqual(WhisperModel.heard(["en", "en", "en", "en", "en"]), "English")
+        XCTAssertEqual(WhisperModel.heard(["en", "en", "en", "en", "cy"]), "English")
+        XCTAssertEqual(WhisperModel.heard(["uk", "ru", "uk", "en", "en"]), "Ukrainian")
+        // Any Ukrainian keeps a mostly English run off the English model.
+        XCTAssertEqual(WhisperModel.heard(["en", "en", "en", "en", "en", "en", "uk"]), "Ukrainian")
+        XCTAssertEqual(WhisperModel.heard(["en", "en", "en", "en", "en", "en", "ru"]), "Ukrainian")
+        XCTAssertNil(WhisperModel.heard(["ar", "ar", "en", "uk", "en"]))
+        XCTAssertNil(WhisperModel.heard(["nl", "nl", "en", "en", "en"]))
+        XCTAssertNil(WhisperModel.heard(["nl", "nl", "nl"]))
+        XCTAssertNil(WhisperModel.heard([]))
+        XCTAssertEqual(WhisperModel.forRun(["English"], setting: WhisperModel.defaultID,
+                                           englishSetting: WhisperModel.englishDefaultID).id, WhisperModel.englishDefaultID)
+    }
+
+    /// One window from each part of the recording that has speech, the
+    /// quiet end included.
+    func testSpreadWindowsCoverTheWholeRecording() {
+        let w = 480_000
+        let silent = [Float](repeating: 0, count: w)
+        let soft = [Float](repeating: 0.01, count: w), loud = [Float](repeating: 0.2, count: w)
+        let track = loud + loud + silent + silent + soft + soft
+        XCTAssertEqual(TranscriptionRunner.spreadWindows([track], count: 3).map { $0[0] }, [0.2, 0.01])
+        // The far side is read where the mic is silent, and tracks may differ in length.
+        XCTAssertEqual(TranscriptionRunner.spreadWindows([track, silent + silent + loud], count: 3).map { $0[0] }, [0.2, 0.2, 0.01])
+        XCTAssertEqual(TranscriptionRunner.spreadWindows([[Float](repeating: 0.1, count: w * 40)]).count, 8)
+        XCTAssertEqual(TranscriptionRunner.spreadWindows([]).count, 0)
+    }
+
     /// The probe reads the loudest speech, never silence, at most five
     /// windows of 30 s, from either track.
     func testLanguageProbeTakesTheLoudestWindows() {

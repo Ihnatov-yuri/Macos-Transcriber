@@ -28,7 +28,8 @@ nonisolated struct WhisperModel: Identifiable, Hashable, Sendable {
     var ukrainianOnly = false
 
     static let defaultID = "openai_whisper-large-v3"
-    /// The model for every run that is not English only (auto-detect too).
+    /// The model for every run that is neither English nor Ukrainian, and for
+    /// an auto-detect run until its language is heard.
     static let settingsKey = "whisper.model"
     static let englishDefaultID = "openai_whisper-large-v3-v20240930_626MB"
     static let englishSettingsKey = "whisper.model.english"
@@ -79,11 +80,31 @@ nonisolated struct WhisperModel: Identifiable, Hashable, Sendable {
         return l.contains("ukrainian") && l.isSubset(of: ["ukrainian", "english"])
     }
 
-    /// An auto-language run (no languages picked) whose Ukrainian model is
-    /// not the other-languages one: the runner reads the audio's language
-    /// first (`TranscriptionRunner.repinIfUkrainian`).
+    /// An auto-language run (no languages picked) whose Ukrainian or English
+    /// model is not the other-languages one: the runner reads the audio's
+    /// language first (`TranscriptionRunner.repinForSpokenLanguage`).
     static func needsLanguageProbe(_ languages: Set<String>) -> Bool {
-        languages.isEmpty && forRun(["Ukrainian"]).id != forRun([]).id
+        guard languages.isEmpty else { return false }
+        let other = forRun([]).id
+        return forRun(["Ukrainian"]).id != other || forRun(["English"]).id != other
+    }
+
+    /// The language whose model an auto run should use, from Whisper's
+    /// language code for each window read; nil keeps the other-languages model.
+    /// Ukrainian from half the windows up, and also for less when the rest is
+    /// English: a mixed meeting belongs to Whisper UK (`isUkrainian`), and the
+    /// English default loses 5-15 points in Ukrainian. English only when no
+    /// window is Ukrainian. One window in five may carry an odd code, which
+    /// noise gets, without making an English meeting slow.
+    static func heard(_ codes: [String]) -> String? {
+        guard !codes.isEmpty else { return nil }
+        // large-v3 labels some Ukrainian windows "ru" (2 of 5 on a
+        // Ukrainian meeting slice); the app reads no such language.
+        let uk = codes.filter { $0 == "uk" || $0 == "ru" }.count
+        let en = codes.filter { $0 == "en" }.count
+        if uk * 2 >= codes.count { return "Ukrainian" }
+        guard (uk + en) * 5 >= codes.count * 4 else { return nil }
+        return uk > 0 ? "Ukrainian" : "English"
     }
 
     /// The model a run in these languages would use, without pinning it.

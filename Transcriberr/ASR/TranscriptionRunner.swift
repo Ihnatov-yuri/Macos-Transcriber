@@ -180,11 +180,14 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
 
     /// An auto-language run is pinned to the other-languages model (large-v3)
     /// before any audio is read, so a Ukrainian meeting recorded without a
-    /// language would never reach Whisper UK. Reads the language of the loudest
-    /// 30 s windows with that model, which an auto run loads anyway, and pins
-    /// the Ukrainian model when at least half of them are Ukrainian. Costs a
-    /// second model load only then; on any failure the run keeps its model.
-    private func repinIfUkrainian(tracks: [[Float]]) async {
+    /// language would never reach Whisper UK, and an English one would run
+    /// about five times slower than with the English model. Reads the language
+    /// of the loudest 30 s windows with that model, which an auto run loads
+    /// anyway, then of windows spread over the recording when those are all
+    /// English, and pins the model for what it heard (`WhisperModel.heard`).
+    /// Costs a second model load only then; on any failure the run keeps its
+    /// model.
+    private func repinForSpokenLanguage(tracks: [[Float]]) async {
         let loudest = await Task.detached { Self.loudestWindows(tracks) }.value
         guard !loudest.isEmpty, let whisper = factory.backend(for: .whisper) as? WhisperBackend else { return }
         do {
@@ -196,17 +199,32 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
             }
             var codes: [String] = []
             for w in loudest { codes.append(try await whisper.detectLanguage(samples: w).code) }
-            // large-v3 labels some Ukrainian windows "ru" (2 of 5 on a
-            // Ukrainian meeting slice); the app reads no such language.
-            let uk = codes.filter { $0 == "uk" || $0 == "ru" }.count
-            AppLog.info("runner", "auto language: \(codes.joined(separator: " ")) (\(uk) of \(codes.count) Ukrainian)")
-            guard uk * 2 >= codes.count else { return }
-            let m = WhisperModel.pin(for: ["Ukrainian"])
-            AppLog.info("runner", "Whisper model for this run: \(m.name) (the speech is Ukrainian)")
+            if WhisperModel.heard(codes) == "English" {
+                // The English model is weak in Ukrainian, so a part spoken in
+                // Ukrainian away from the loudest minutes has to be found.
+                let spread = await Task.detached { Self.spreadWindows(tracks) }.value
+                for w in spread { codes.append(try await whisper.detectLanguage(samples: w).code) }
+            }
+            let heard = WhisperModel.heard(codes)
+            AppLog.info("runner", "auto language: \(codes.joined(separator: " ")) → \(heard ?? "mixed or other")")
+            guard let heard, WhisperModel.forRun([heard]).id != WhisperModel.selected.id else { return }
+            let m = WhisperModel.pin(for: [heard])
+            AppLog.info("runner", "Whisper model for this run: \(m.name) (the speech is \(heard))")
         } catch is CancellationError {
             return
         } catch {
             AppLog.warn("runner", "auto language check failed, keeping \(WhisperModel.selected.name): \(error.localizedDescription)")
+        }
+    }
+
+    /// The loudest 30 s window in each of `count` equal parts of the
+    /// recording, leaving out near-silence: speech from start to end, where
+    /// `loudestWindows` may take all of its windows from one stretch.
+    nonisolated static func spreadWindows(_ tracks: [[Float]], count: Int = 8) -> [[Float]] {
+        let length = tracks.map(\.count).max() ?? 0
+        let part = max(length / count, 480_000)
+        return stride(from: 0, to: length, by: part).prefix(count).flatMap { start in
+            loudestWindows(tracks.map { start < $0.count ? Array($0[start..<min(start + part, $0.count)]) : [] }, count: 1)
         }
     }
 
@@ -398,7 +416,7 @@ nonisolated final class TranscriptionRunner: @unchecked Sendable {
         // ---------- load backend ----------
         continuation.yield(.stage(text: String(localized: "Loading model…"), fraction: 0.14))
         if WhisperModel.needsLanguageProbe(params.languages), usesWhisper(params.backend) {
-            await repinIfUkrainian(tracks: [samples] + (cleanedMic.map { [$0] } ?? []))
+            await repinForSpokenLanguage(tracks: [samples] + (cleanedMic.map { [$0] } ?? []))
             try Task.checkCancellation()
         }
         let backend = factory.backend(for: params.backend)

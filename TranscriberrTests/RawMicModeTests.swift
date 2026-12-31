@@ -113,4 +113,36 @@ final class RawMicModeTests: XCTestCase {
         XCTAssertFalse(c.needsGain(rms: 0.1, seconds: 0.085))
         XCTAssertTrue(c.needsGain(rms: 0.002, seconds: 0.085))
     }
+
+    /// Re-run brings the voice back in playback too, and leaves the audio of
+    /// every other meeting alone.
+    func testTheSavedMixIsRebuiltOnlyForARawMic() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rawmic-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sys = track(seconds: 60, db: -18, on: 4, offset: 5, floorDB: -90)
+        let raw = track(seconds: 60, db: -52, on: 3), normal = track(seconds: 60, db: -25, on: 3)
+        for (name, mic, repaired) in [("raw", raw, true), ("normal", normal, false)] {
+            let main = dir.appendingPathComponent("\(name).wav")
+            try write(zip(mic, sys).map(+), to: main)
+            try write(mic, to: dir.appendingPathComponent("\(name).mic.wav"))
+            try write(sys, to: dir.appendingPathComponent("\(name).sys.wav"))
+            let before = try Data(contentsOf: dir.appendingPathComponent("\(name).mic.wav"))
+            let out = await MeetingMixRebuilder.rebuildMix(mainURL: main, onlyIfMicWasRaw: true)
+            XCTAssertEqual(out != nil, repaired, name)
+            XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("\(name).mic.wav")), before, "the mic track is never changed")
+            guard repaired else { continue }
+            let mix = try await AudioDecoder().decodeAll(file: main)
+            XCTAssertGreaterThan(20 * log10(VoiceActivity.rms(mix[(20 * rate)..<(22 * rate)])), -30, "the user is audible")
+        }
+    }
+
+    private func write(_ x: [Float], to url: URL) throws {
+        let f = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 1, interleaved: false))
+        let file = try AVAudioFile(forWriting: url, settings: f.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(x.count)))
+        buf.frameLength = AVAudioFrameCount(x.count)
+        x.withUnsafeBufferPointer { buf.floatChannelData![0].update(from: $0.baseAddress!, count: x.count) }
+        try file.write(from: buf)
+    }
 }

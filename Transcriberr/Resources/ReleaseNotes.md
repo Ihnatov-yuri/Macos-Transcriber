@@ -6,6 +6,14 @@
 # fails when MARKETING_VERSION has no entry here. One user-facing line per
 # change. The how and the learning belong in the GitHub release.
 
+## 5.14.1
+
+Your voice stays in the recording when you take a call in a browser, and Super is fast on English again.
+
+- Your voice no longer goes missing from a meeting. When a browser or another app uses the Mac's own microphone for a call, macOS hands every other app a much quieter version of it, and Transcriberr took your speech for background noise. It now brings the microphone back to its normal level, also when the call starts or ends halfway through a recording. Dictation and voice recordings get the same fix.
+- Meetings already recorded this way can be repaired: open one and choose Re-run transcription. Your words come back in the transcript and your voice in playback. The microphone track stays as it was recorded, and the old transcript stays in the version history.
+- Super is much faster on English recordings when the language is on Auto. It listens first and uses the fast English model, as it already did for Ukrainian. Meetings that mix Ukrainian and English use Whisper UK.
+
 ## 5.14.0
 
 Your titles stay yours, and reading along during playback is calmer.

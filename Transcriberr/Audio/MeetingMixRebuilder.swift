@@ -51,7 +51,7 @@ nonisolated enum MeetingMixRebuilder {
     }
 
     @concurrent
-    static func rebuildMix(mainURL: URL) async -> URL? {
+    static func rebuildMix(mainURL: URL, onlyIfMicWasRaw: Bool = false) async -> URL? {
         guard let micURL = AudioCompressor.sidecarURL(for: mainURL, kind: "mic"),
               let sysURL = AudioCompressor.sidecarURL(for: mainURL, kind: "sys")
         else { return nil }
@@ -63,7 +63,8 @@ nonisolated enum MeetingMixRebuilder {
             async let sysTask = decoder.decodeAll(file: sysURL)
             var rawMic = try await rawMicTask
             let sys = try await sysTask
-            RawMicMode.restoreSaved(&rawMic, sys: sys)
+            let wasRaw = RawMicMode.restoreSaved(&rawMic, sys: sys)
+            if onlyIfMicWasRaw, !wasRaw { return nil }
             // The same voice-print guided canceller the transcript gets.
             let voiceprint = VoiceprintStore.load()
             let micSuffix = try await MicMute.apply(to: &rawMic, main: mainURL, print: voiceprint)

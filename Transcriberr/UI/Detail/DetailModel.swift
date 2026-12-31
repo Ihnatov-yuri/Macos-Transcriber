@@ -69,7 +69,7 @@ final class DetailModel {
                 return
             }
             backend = Self.engineForRerun(transcribedWith: recording.transcribedWithBackend, panel: backend)
-            run()
+            run(repairingMix: false)
         }
     }
 
@@ -129,7 +129,9 @@ final class DetailModel {
         return !s.failed && s.fraction < 1.0
     }
 
-    func run() {
+    /// `repairingMix`: also bring the user's voice back into the playback
+    /// audio of a meeting recorded from the raw built-in mic.
+    func run(repairingMix: Bool = true) {
         lastError = nil
         container.uiPrefs.lastLanguages = languages
 
@@ -158,7 +160,33 @@ final class DetailModel {
             expectedSpeakers: expectedSpeakers,
             expectedSpeakersExact: speakersExact
         )
-        container.jobManager.enqueue(recording, params: params)
+        guard repairingMix else { return container.jobManager.enqueue(recording, params: params) }
+        // Only once the run has read the files: the repair replaces the mix.
+        container.jobManager.enqueue(recording, params: params) { [container, recording] in
+            Task { @MainActor in await Self.repairMixOfRawMic(container: container, recording: recording) }
+        }
+    }
+
+    /// A meeting saved while the built-in mic was in its raw mode has the
+    /// user's voice in the mic track only, far too quiet in the mix. The new
+    /// transcript restores it by itself; this does the same for playback. Any
+    /// other recording is left as it is.
+    private static func repairMixOfRawMic(container: AppContainer, recording: Recording) async {
+        guard isLive(recording) else { return }
+        let tracker = container.audioPostProcessTracker
+        let id = recording.id
+        await tracker.waitUntilSettled(id)
+        await tracker.markBusy(id)
+        guard isLive(recording) else { return await tracker.markIdle(id) }
+        let main = URL(fileURLWithPath: recording.audioPath)
+        if let rebuilt = await MeetingMixRebuilder.rebuildMix(mainURL: main, onlyIfMicWasRaw: true) {
+            let final = await AudioCompressor.compressRecordingFiles(mainURL: rebuilt, includeSidecars: true)
+            if isLive(recording) {
+                if final != main { try? container.repository.updateAudioPath(final, for: recording) }
+                container.audioRevisions[id, default: 0] += 1
+            }
+        }
+        await tracker.markIdle(id)
     }
 
     private func apiProvider(for kind: BackendFactory.Kind) -> APIKeyStore.Provider {
